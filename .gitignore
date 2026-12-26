@@ -1,7 +1,12 @@
 node_modules/
 dist/
 .env
+.env.local
+.env.*.local
+.neon
 *.db
 *.db-journal
 server/data/db.json
 .DS_Store
+.neon
+.env.local

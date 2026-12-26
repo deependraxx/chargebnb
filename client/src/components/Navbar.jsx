@@ -9,6 +9,8 @@ import {
   UserCircle2,
   ChevronDown,
   LogIn,
+  Sun,
+  Moon,
 } from 'lucide-react';
 
 export default function Navbar({
@@ -21,6 +23,8 @@ export default function Navbar({
   onOpenAuth,
   onOpenProfile,
   onLogout,
+  theme = 'light',
+  onToggleTheme,
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
@@ -103,7 +107,21 @@ export default function Navbar({
         </nav>
 
         {/* Right Controls */}
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            className="p-2 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition-colors"
+          >
+            {theme === 'dark' ? (
+              <Sun className="w-4 h-4 text-amber-400" />
+            ) : (
+              <Moon className="w-4 h-4 text-slate-600" />
+            )}
+          </button>
+
           <button
             onClick={onOpenNewListing}
             className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm shadow-emerald-600/20 transition-colors"

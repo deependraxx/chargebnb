@@ -118,7 +118,7 @@ export default function CheckoutModal({ bookingDraft, currentUser, onBack, onClo
         promoCode: appliedPromo,
       });
 
-      onSuccess(res.booking);
+      onSuccess(res.booking, Boolean(res.emailConfigured));
     } catch (err) {
       setError(err.message || 'Payment failed. Please try again.');
     } finally {

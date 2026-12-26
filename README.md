@@ -62,6 +62,14 @@ docker run -p 3001:3001 \
 ```
 A ready-to-use `render.yaml` blueprint and GitHub Actions CI workflow (`.github/workflows/ci.yml`) are included.
 
+### Email Confirmations & Receipts (Resend)
+Set these optional environment variables in `server/.env` (locally) or Render's **Environment** tab:
+```env
+RESEND_API_KEY="re_..."
+EMAIL_FROM="ChargeBnB <onboarding@resend.dev>"
+```
+When configured, ChargeBnB automatically sends HTML welcome emails on signup, booking receipts (with smart gate PIN, invoice & Google Maps directions), host reservation alerts, and cancellation notices. Check `GET /api/health` → `"emailConfigured": true` to confirm it's active.
+
 ### Production Hardening Built In
 - `helmet` security headers & CSP (allowing map tiles + fonts)
 - `express-rate-limit` on API and auth endpoints

@@ -19,3 +19,7 @@ services:
         sync: false # e.g. https://chargebnb.onrender.com
       - key: VITE_HIDE_DEMO_LOGIN
         value: "true"
+      - key: RESEND_API_KEY
+        sync: false # Optional: from https://resend.com/api-keys
+      - key: EMAIL_FROM
+        value: "ChargeBnB <onboarding@resend.dev>"

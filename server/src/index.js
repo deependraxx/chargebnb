@@ -9,6 +9,12 @@ import { config } from './config.js';
 import { prisma, formatCharger, formatBooking } from './db.js';
 import { resetAndSeedDatabase } from '../prisma/seed.js';
 import {
+  sendBookingConfirmationEmail,
+  sendCancellationEmail,
+  sendHostReservationEmail,
+  sendWelcomeEmail,
+} from './email.js';
+import {
   clearSessionCookie,
   createSessionRecord,
   extractToken,
@@ -250,6 +256,7 @@ app.get(
       env: config.nodeEnv,
       database: 'connected',
       demoMode: config.allowDemoReset,
+      emailConfigured: Boolean(config.resendApiKey),
       time: new Date().toISOString(),
     });
   })
@@ -306,6 +313,8 @@ app.post(
     });
 
     setSessionCookie(res, sessionRecord.token);
+    // Fire-and-forget welcome email so signup never blocks on email API
+    sendWelcomeEmail(user).catch(() => {});
     res.status(201).json({ user: sanitizeUser(user), token: sessionRecord.token });
   })
 );
@@ -907,7 +916,26 @@ app.post(
     if (result.error) {
       return res.status(result.errorStatus).json({ error: result.error });
     }
-    res.status(201).json({ booking: formatBooking(result.booking) });
+    const formattedBooking = formatBooking(result.booking);
+    // Send driver receipt & host reservation alert asynchronously
+    sendBookingConfirmationEmail(formattedBooking).catch(() => {});
+    prisma.user
+      .findUnique({ where: { id: formattedBooking.hostId }, select: { email: true, name: true } })
+      .then((host) => {
+        if (host?.email) {
+          sendHostReservationEmail({
+            booking: formattedBooking,
+            hostEmail: host.email,
+            hostName: host.name,
+          }).catch(() => {});
+        }
+      })
+      .catch(() => {});
+
+    res.status(201).json({
+      booking: formattedBooking,
+      emailConfigured: Boolean(config.resendApiKey),
+    });
   })
 );
 
@@ -926,7 +954,26 @@ app.post(
       where: { id: req.params.id },
       data: { status: 'cancelled', cancelledAt: new Date() },
     });
-    res.json({ booking: formatBooking(updated) });
+    const formatted = formatBooking(updated);
+    sendCancellationEmail({
+      booking: formatted,
+      recipientEmail: formatted.driverEmail,
+      recipientName: formatted.driverName,
+    }).catch(() => {});
+    prisma.user
+      .findUnique({ where: { id: formatted.hostId }, select: { email: true, name: true } })
+      .then((host) => {
+        if (host?.email && host.email !== formatted.driverEmail) {
+          sendCancellationEmail({
+            booking: formatted,
+            recipientEmail: host.email,
+            recipientName: host.name,
+          }).catch(() => {});
+        }
+      })
+      .catch(() => {});
+
+    res.json({ booking: formatted });
   })
 );
 

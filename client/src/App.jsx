@@ -247,11 +247,15 @@ export default function App() {
     setFilters((prev) => ({ ...prev, ...patch }));
   };
 
-  const handleBookingSuccess = async (booking) => {
+  const handleBookingSuccess = async (booking, emailConfigured = false) => {
     setBookingDraft(null);
     setSelectedCharger(null);
     setActiveReceipt(booking);
-    showToast(`Booking ${booking.id} confirmed! Gate PIN unlocked.`);
+    showToast(
+      emailConfigured
+        ? `Booking ${booking.id} confirmed! Receipt & PIN emailed to ${booking.driverEmail}.`
+        : `Booking ${booking.id} confirmed! Gate PIN unlocked.`
+    );
     await fetchPrivateData();
   };
 

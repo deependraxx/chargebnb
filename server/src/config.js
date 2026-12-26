@@ -15,4 +15,6 @@ export const config = {
     ? process.env.ALLOW_DEMO_RESET === 'true'
     : !isProd,
   trustProxy: process.env.TRUST_PROXY === 'true' || isProd,
+  resendApiKey: process.env.RESEND_API_KEY || '',
+  emailFrom: process.env.EMAIL_FROM || 'ChargeBnB <onboarding@resend.dev>',
 };

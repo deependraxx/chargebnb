@@ -38,24 +38,24 @@ export default function MapView({
 
     L.control.zoom({ position: 'bottomright' }).addTo(map);
 
-    const cartoLayer = L.tileLayer(
-      'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
-      {
-        attribution: '&copy; OpenStreetMap &copy; CARTO',
-        maxZoom: 19,
-        subdomains: 'abcd',
-      }
-    ).addTo(map);
+    // Keyless OpenStreetMap primary tiles (no API key required)
+    const osmLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors',
+      maxZoom: 19,
+    }).addTo(map);
 
-    // Fallback to OpenStreetMap if CARTO tiles fail (e.g. network/firewall blocks)
-    let switchedToOsm = false;
-    cartoLayer.on('tileerror', () => {
-      if (switchedToOsm) return;
-      switchedToOsm = true;
-      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; OpenStreetMap contributors',
-        maxZoom: 19,
-      }).addTo(map);
+    // Fallback to Esri World Street Map if OSM tiles fail
+    let switchedToFallback = false;
+    osmLayer.on('tileerror', () => {
+      if (switchedToFallback) return;
+      switchedToFallback = true;
+      L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+        {
+          attribution: 'Tiles &copy; Esri',
+          maxZoom: 19,
+        }
+      ).addTo(map);
     });
 
     markersLayerRef.current = L.layerGroup().addTo(map);

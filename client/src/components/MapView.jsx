@@ -38,11 +38,25 @@ export default function MapView({
 
     L.control.zoom({ position: 'bottomright' }).addTo(map);
 
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-      attribution: '&copy; OpenStreetMap &copy; CARTO',
-      maxZoom: 19,
-      subdomains: 'abcd',
-    }).addTo(map);
+    const cartoLayer = L.tileLayer(
+      'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+      {
+        attribution: '&copy; OpenStreetMap &copy; CARTO',
+        maxZoom: 19,
+        subdomains: 'abcd',
+      }
+    ).addTo(map);
+
+    // Fallback to OpenStreetMap if CARTO tiles fail (e.g. network/firewall blocks)
+    let switchedToOsm = false;
+    cartoLayer.on('tileerror', () => {
+      if (switchedToOsm) return;
+      switchedToOsm = true;
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap contributors',
+        maxZoom: 19,
+      }).addTo(map);
+    });
 
     markersLayerRef.current = L.layerGroup().addTo(map);
     userLayerRef.current = L.layerGroup().addTo(map);
@@ -57,11 +71,24 @@ export default function MapView({
       });
     }
 
-    setTimeout(() => {
-      map.invalidateSize();
-    }, 120);
+    // Re-measure map whenever container resizes or becomes visible (e.g. List/Map tab switch)
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => {
+            map.invalidateSize({ animate: false });
+          })
+        : null;
+    if (resizeObserver && mapContainerRef.current) {
+      resizeObserver.observe(mapContainerRef.current);
+    }
+
+    const t1 = setTimeout(() => map.invalidateSize(), 120);
+    const t2 = setTimeout(() => map.invalidateSize(), 450);
 
     return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+      resizeObserver?.disconnect();
       map.remove();
       mapRef.current = null;
     };
@@ -217,8 +244,12 @@ export default function MapView({
   };
 
   return (
-    <div className="relative w-full h-full bg-[#e9f1ee] overflow-hidden">
-      <div ref={mapContainerRef} className="w-full h-full z-0" />
+    <div className="relative w-full h-full min-h-[420px] bg-[#e9f1ee] overflow-hidden">
+      <div
+        ref={mapContainerRef}
+        className="w-full h-full z-0"
+        style={{ minHeight: '420px' }}
+      />
 
       {/* Overlay header pill */}
       {!pickMode ? (

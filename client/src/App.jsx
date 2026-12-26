@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, AlertCircle, Zap } from 'lucide-react';
+import { CheckCircle2, AlertCircle, Zap, Map as MapIcon, List } from 'lucide-react';
 import Navbar from './components/Navbar.jsx';
 import SearchFilterBar from './components/SearchFilterBar.jsx';
 import ChargerCard from './components/ChargerCard.jsx';
@@ -419,7 +419,7 @@ export default function App() {
                   viewMode === 'list' ? 'hidden lg:block' : 'block'
                 }`}
               >
-                <div className="sticky top-[182px] h-[calc(100vh-182px)] min-h-[480px] border-l border-slate-200/80">
+                <div className="sticky top-[182px] h-[calc(100vh-210px)] lg:h-[calc(100vh-182px)] min-h-[480px] border-l border-slate-200/80">
                   <MapView
                     chargers={chargers}
                     activeChargerId={activeChargerId}
@@ -432,6 +432,23 @@ export default function App() {
                 </div>
               </aside>
             </div>
+
+            {/* Floating Map / List toggle on mobile & narrower screens */}
+            <button
+              type="button"
+              onClick={() => setViewMode((m) => (m === 'list' ? 'map' : 'list'))}
+              className="lg:hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-40 inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold shadow-xl border border-slate-700"
+            >
+              {viewMode === 'list' ? (
+                <>
+                  <MapIcon className="w-4 h-4 text-emerald-400" /> Show map
+                </>
+              ) : (
+                <>
+                  <List className="w-4 h-4 text-emerald-400" /> Show list
+                </>
+              )}
+            </button>
           </>
         )}
 

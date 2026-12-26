@@ -147,7 +147,13 @@ export default function HostDashboard({
                 }`}
               >
                 <div className="relative sm:w-44 h-36 sm:h-auto shrink-0 bg-slate-100">
-                  <ChargerVisual theme={c.visualTheme} scene={c.sceneType} className="w-full h-full" />
+                  <ChargerVisual
+                    theme={c.visualTheme}
+                    scene={c.sceneType}
+                    photoUrl={c.coverPhotoUrl}
+                    alt={c.title}
+                    className="w-full h-full"
+                  />
                   <span
                     className={`absolute top-2.5 left-2.5 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide shadow-sm ${
                       c.active ? 'bg-emerald-600 text-white' : 'bg-slate-700 text-white'

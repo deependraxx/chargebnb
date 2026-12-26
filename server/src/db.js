@@ -21,8 +21,24 @@ export function formatCharger(row) {
   } catch {
     amenities = [];
   }
-  const { amenitiesJson, ...rest } = row;
-  return { ...rest, amenities };
+
+  const rawPhotos = Array.isArray(row.photos) ? row.photos : [];
+  const sortedPhotos = [...rawPhotos].sort((a, b) => Number(b.isCover) - Number(a.isCover));
+  const photos = sortedPhotos.map((p) => ({
+    id: p.id,
+    url: `/api/photos/${p.id}`,
+    isCover: Boolean(p.isCover),
+    sizeBytes: p.sizeBytes || 0,
+  }));
+
+  const { amenitiesJson, photos: _ignored, ...rest } = row;
+  return {
+    ...rest,
+    amenities,
+    photos,
+    coverPhotoUrl: photos[0]?.url || null,
+    photosCount: photos.length,
+  };
 }
 
 export function formatBooking(row) {

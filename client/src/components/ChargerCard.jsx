@@ -1,5 +1,5 @@
 import React from 'react';
-import { Star, Zap, MapPin, ShieldCheck } from 'lucide-react';
+import { Star, Zap, MapPin, ShieldCheck, Camera } from 'lucide-react';
 import ChargerVisual from './ChargerVisual.jsx';
 import { formatINR, getConnectorColor } from '../utils/pricing.js';
 import { formatDistance } from '../utils/geo.js';
@@ -21,8 +21,15 @@ export default function ChargerCard({ charger, isActive, onHover, onLeave, onSel
         <ChargerVisual
           theme={charger.visualTheme}
           scene={charger.sceneType}
+          photoUrl={charger.coverPhotoUrl}
+          alt={charger.title}
           className="w-full h-44 transition-transform duration-300 group-hover:scale-105"
         />
+        {charger.photosCount > 1 && (
+          <span className="absolute bottom-2.5 left-2.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-900/75 text-white text-[10px] font-bold backdrop-blur-sm">
+            <Camera className="w-3 h-3" /> {charger.photosCount}
+          </span>
+        )}
 
         {/* Top badges */}
         <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">

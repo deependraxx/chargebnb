@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 
 const PALETTES = {
   emerald: {
@@ -59,7 +59,27 @@ const PALETTES = {
   },
 };
 
-export default function ChargerVisual({ theme = 'emerald', scene = 'solar', className = 'w-full h-44' }) {
+export default function ChargerVisual({
+  theme = 'emerald',
+  scene = 'solar',
+  photoUrl = null,
+  alt = 'EV charger spot',
+  className = 'w-full h-44',
+}) {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  if (photoUrl && !imgFailed) {
+    return (
+      <img
+        src={photoUrl}
+        alt={alt}
+        loading="lazy"
+        onError={() => setImgFailed(true)}
+        className={`object-cover bg-slate-200 ${className}`}
+      />
+    );
+  }
+
   const p = PALETTES[theme] || PALETTES.emerald;
   const gradId = `sky-${theme}-${scene}`;
 

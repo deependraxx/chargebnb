@@ -79,9 +79,10 @@ model Charger {
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
-  host     User      @relation("HostChargers", fields: [hostId], references: [id], onDelete: Cascade)
+  host     User           @relation("HostChargers", fields: [hostId], references: [id], onDelete: Cascade)
   bookings Booking[]
   reviews  Review[]
+  photos   ChargerPhoto[]
 
   @@index([hostId])
   @@index([connectorType])
@@ -148,4 +149,18 @@ model Review {
 
   @@index([chargerId])
   @@index([authorId])
+}
+
+model ChargerPhoto {
+  id        String   @id @default(cuid())
+  chargerId String
+  mimeType  String
+  data      Bytes
+  sizeBytes Int
+  isCover   Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  charger Charger @relation(fields: [chargerId], references: [id], onDelete: Cascade)
+
+  @@index([chargerId])
 }

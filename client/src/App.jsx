@@ -280,17 +280,42 @@ export default function App() {
     }
   };
 
-  const handleSaveListing = async (payload, existingId) => {
+  const handleSaveListing = async (payload, existingId, stagedPhotos = []) => {
+    let targetId = existingId;
     if (existingId) {
       await api.updateCharger(existingId, payload);
-      showToast('Charger listing updated!');
     } else {
-      await api.createCharger(payload);
-      showToast('Your new EV charger is now live on the map!');
-      // Refresh user in case role auto-upgraded from driver -> both
+      const created = await api.createCharger(payload);
+      targetId = created.charger?.id;
       const me = await api.getMe().catch(() => null);
       if (me?.user) setCurrentUser(me.user);
     }
+
+    // Upload any staged compressed photos sequentially
+    let uploadedCount = 0;
+    if (targetId && stagedPhotos.length > 0) {
+      for (const photo of stagedPhotos) {
+        await api.uploadChargerPhoto(targetId, {
+          base64: photo.base64,
+        });
+        uploadedCount += 1;
+      }
+    }
+
+    if (existingId) {
+      showToast(
+        uploadedCount > 0
+          ? `Listing updated & ${uploadedCount} photo${uploadedCount > 1 ? 's' : ''} uploaded!`
+          : 'Charger listing updated!'
+      );
+    } else {
+      showToast(
+        uploadedCount > 0
+          ? `Charger live with ${uploadedCount} real photo${uploadedCount > 1 ? 's' : ''}!`
+          : 'Your new EV charger is now live on the map!'
+      );
+    }
+
     setShowHostModal(false);
     setEditingCharger(null);
     await Promise.all([fetchChargers(filters, userLocation), fetchPrivateData()]);

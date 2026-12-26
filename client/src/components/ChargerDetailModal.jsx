@@ -12,6 +12,8 @@ import {
   BatteryCharging,
   CheckCircle2,
   Lock,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import ChargerVisual from './ChargerVisual.jsx';
 import { api } from '../api.js';
@@ -30,6 +32,8 @@ import {
 export default function ChargerDetailModal({ charger, onClose, onProceedToCheckout }) {
   const [bookedSlots, setBookedSlots] = useState([]);
   const [reviews, setReviews] = useState([]);
+  const [photos, setPhotos] = useState(charger.photos || []);
+  const [activePhotoIdx, setActivePhotoIdx] = useState(0);
   const [loadingSlots, setLoadingSlots] = useState(true);
   const [date, setDate] = useState(getTodayISO(0));
   const [durationHours, setDurationHours] = useState(2);
@@ -47,6 +51,8 @@ export default function ChargerDetailModal({ charger, onClose, onProceedToChecko
         if (active) {
           setBookedSlots(res.bookedSlots || []);
           setReviews(res.reviews || []);
+          setPhotos(res.charger?.photos || charger.photos || []);
+          setActivePhotoIdx(0);
         }
       })
       .catch(() => {
@@ -111,14 +117,41 @@ export default function ChargerDetailModal({ charger, onClose, onProceedToChecko
 
         {/* Scrollable Content */}
         <div className="overflow-y-auto custom-scroll flex-1">
-          {/* Hero banner */}
-          <div className="relative h-52 sm:h-60 bg-slate-100">
+          {/* Hero banner / Photo Gallery */}
+          <div className="relative h-56 sm:h-64 bg-slate-100">
             <ChargerVisual
               theme={charger.visualTheme}
               scene={charger.sceneType}
+              photoUrl={photos[activePhotoIdx]?.url || null}
+              alt={charger.title}
               className="w-full h-full"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-slate-950/65 via-transparent to-transparent" />
+            {photos.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setActivePhotoIdx((idx) => (idx - 1 + photos.length) % photos.length)
+                  }
+                  className="absolute left-3 top-1/2 -translate-y-1/2 z-10 p-1.5 rounded-full bg-white/90 hover:bg-white text-slate-800 shadow-md"
+                  aria-label="Previous photo"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActivePhotoIdx((idx) => (idx + 1) % photos.length)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 z-10 p-1.5 rounded-full bg-white/90 hover:bg-white text-slate-800 shadow-md"
+                  aria-label="Next photo"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+                <div className="absolute top-3.5 left-4 z-10 px-2.5 py-1 rounded-full bg-slate-900/70 text-white text-[11px] font-bold backdrop-blur-sm">
+                  {activePhotoIdx + 1} / {photos.length}
+                </div>
+              </>
+            )}
+            <div className="absolute inset-0 bg-gradient-to-t from-slate-950/65 via-transparent to-transparent pointer-events-none" />
             <div className="absolute bottom-4 left-5 right-14 text-white">
               <div className="flex items-center gap-2 flex-wrap mb-1.5">
                 <span

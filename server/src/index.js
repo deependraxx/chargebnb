@@ -82,7 +82,47 @@ app.use(
   })
 );
 
-app.use(express.json({ limit: '256kb' }));
+const MAX_PHOTOS_PER_CHARGER = 5;
+const MAX_PHOTO_BYTES = 2 * 1024 * 1024; // 2 MB decoded
+const PHOTO_SELECT = { id: true, isCover: true, sizeBytes: true, createdAt: true };
+
+function detectImageMime(buffer) {
+  if (!buffer || buffer.length < 12) return null;
+  // JPEG: FF D8 FF
+  if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
+    return 'image/jpeg';
+  }
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (
+    buffer[0] === 0x89 &&
+    buffer[1] === 0x50 &&
+    buffer[2] === 0x4e &&
+    buffer[3] === 0x47 &&
+    buffer[4] === 0x0d &&
+    buffer[5] === 0x0a &&
+    buffer[6] === 0x1a &&
+    buffer[7] === 0x0a
+  ) {
+    return 'image/png';
+  }
+  // WebP: RIFF....WEBP
+  if (
+    buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buffer.subarray(8, 12).toString('ascii') === 'WEBP'
+  ) {
+    return 'image/webp';
+  }
+  return null;
+}
+
+const photoUploadParser = express.json({ limit: '4mb' });
+
+app.use((req, res, next) => {
+  if (req.method === 'POST' && /^\/api\/chargers\/[^/]+\/photos\/?$/.test(req.path)) {
+    return photoUploadParser(req, res, next);
+  }
+  return express.json({ limit: '256kb' })(req, res, next);
+});
 
 // Structured lightweight request logging
 app.use((req, res, next) => {
@@ -430,7 +470,12 @@ app.get(
       where.availableNow = true;
     }
 
-    const rows = await prisma.charger.findMany({ where });
+    const rows = await prisma.charger.findMany({
+      where,
+      include: {
+        photos: { select: PHOTO_SELECT, orderBy: { createdAt: 'asc' } },
+      },
+    });
     let list = rows.map(formatCharger);
 
     // Live great-circle distance calculation when user coordinates are provided
@@ -500,7 +545,12 @@ app.get(
 app.get(
   '/api/chargers/:id',
   asyncHandler(async (req, res) => {
-    const row = await prisma.charger.findUnique({ where: { id: req.params.id } });
+    const row = await prisma.charger.findUnique({
+      where: { id: req.params.id },
+      include: {
+        photos: { select: PHOTO_SELECT, orderBy: { createdAt: 'asc' } },
+      },
+    });
     if (!row) {
       return res.status(404).json({ error: 'Charger not found' });
     }
@@ -771,6 +821,169 @@ app.delete(
 );
 
 // ========================
+// CHARGER PHOTO ROUTES
+// ========================
+
+app.get(
+  '/api/photos/:id',
+  asyncHandler(async (req, res) => {
+    const photo = await prisma.chargerPhoto.findUnique({
+      where: { id: req.params.id },
+      select: { id: true, mimeType: true, data: true, sizeBytes: true },
+    });
+    if (!photo) {
+      return res.status(404).json({ error: 'Photo not found.' });
+    }
+    const etag = `"photo-${photo.id}"`;
+    if (req.headers['if-none-match'] === etag) {
+      return res.status(304).end();
+    }
+    const buf = Buffer.isBuffer(photo.data) ? photo.data : Buffer.from(photo.data);
+    res.setHeader('Content-Type', photo.mimeType);
+    res.setHeader('Content-Length', buf.length);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    res.setHeader('ETag', etag);
+    res.end(buf);
+  })
+);
+
+app.post(
+  '/api/chargers/:id/photos',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const charger = await prisma.charger.findUnique({
+      where: { id: req.params.id },
+      include: { photos: { select: PHOTO_SELECT } },
+    });
+    if (!charger) {
+      return res.status(404).json({ error: 'Charger not found.' });
+    }
+    if (charger.hostId !== req.user.id) {
+      return res.status(403).json({ error: 'You can only upload photos to your own chargers.' });
+    }
+    if (charger.photos.length >= MAX_PHOTOS_PER_CHARGER) {
+      return res
+        .status(400)
+        .json({ error: `Maximum of ${MAX_PHOTOS_PER_CHARGER} photos per charger.` });
+    }
+
+    const rawBase64 = String(req.body?.base64 || '').trim();
+    const cleaned = rawBase64.includes(',') ? rawBase64.split(',')[1] : rawBase64;
+    if (!cleaned) {
+      return res.status(400).json({ error: 'No image data provided.' });
+    }
+
+    const buffer = Buffer.from(cleaned, 'base64');
+    if (buffer.length === 0 || buffer.length > MAX_PHOTO_BYTES) {
+      return res.status(400).json({ error: 'Image must be smaller than 2 MB.' });
+    }
+
+    const detectedMime = detectImageMime(buffer);
+    if (!detectedMime) {
+      return res
+        .status(400)
+        .json({ error: 'Unsupported image format. Upload JPEG, PNG, or WebP only.' });
+    }
+
+    const makeCover = Boolean(req.body?.isCover) || charger.photos.length === 0;
+
+    const photo = await prisma.$transaction(async (tx) => {
+      if (makeCover) {
+        await tx.chargerPhoto.updateMany({
+          where: { chargerId: charger.id, isCover: true },
+          data: { isCover: false },
+        });
+      }
+      return tx.chargerPhoto.create({
+        data: {
+          chargerId: charger.id,
+          mimeType: detectedMime,
+          data: buffer,
+          sizeBytes: buffer.length,
+          isCover: makeCover,
+        },
+        select: PHOTO_SELECT,
+      });
+    });
+
+    res.status(201).json({
+      photo: {
+        id: photo.id,
+        url: `/api/photos/${photo.id}`,
+        isCover: photo.isCover,
+        sizeBytes: photo.sizeBytes,
+      },
+    });
+  })
+);
+
+app.patch(
+  '/api/chargers/:id/photos/:photoId/cover',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const charger = await prisma.charger.findUnique({ where: { id: req.params.id } });
+    if (!charger) return res.status(404).json({ error: 'Charger not found.' });
+    if (charger.hostId !== req.user.id) {
+      return res.status(403).json({ error: 'You can only manage photos on your own chargers.' });
+    }
+
+    const photo = await prisma.chargerPhoto.findFirst({
+      where: { id: req.params.photoId, chargerId: charger.id },
+    });
+    if (!photo) return res.status(404).json({ error: 'Photo not found.' });
+
+    await prisma.$transaction([
+      prisma.chargerPhoto.updateMany({
+        where: { chargerId: charger.id },
+        data: { isCover: false },
+      }),
+      prisma.chargerPhoto.update({
+        where: { id: photo.id },
+        data: { isCover: true },
+      }),
+    ]);
+
+    res.json({ updated: true, coverPhotoId: photo.id });
+  })
+);
+
+app.delete(
+  '/api/chargers/:id/photos/:photoId',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const charger = await prisma.charger.findUnique({ where: { id: req.params.id } });
+    if (!charger) return res.status(404).json({ error: 'Charger not found.' });
+    if (charger.hostId !== req.user.id) {
+      return res.status(403).json({ error: 'You can only delete photos on your own chargers.' });
+    }
+
+    const target = await prisma.chargerPhoto.findFirst({
+      where: { id: req.params.photoId, chargerId: charger.id },
+    });
+    if (!target) return res.status(404).json({ error: 'Photo not found.' });
+
+    await prisma.$transaction(async (tx) => {
+      await tx.chargerPhoto.delete({ where: { id: target.id } });
+      if (target.isCover) {
+        const next = await tx.chargerPhoto.findFirst({
+          where: { chargerId: charger.id },
+          orderBy: { createdAt: 'asc' },
+        });
+        if (next) {
+          await tx.chargerPhoto.update({
+            where: { id: next.id },
+            data: { isCover: true },
+          });
+        }
+      }
+    });
+
+    res.json({ deleted: true, id: target.id });
+  })
+);
+
+// ========================
 // BOOKING ROUTES
 // ========================
 
@@ -986,7 +1199,11 @@ app.get(
   requireAuth,
   asyncHandler(async (req, res) => {
     const [chargerRows, bookingRows] = await Promise.all([
-      prisma.charger.findMany({ where: { hostId: req.user.id }, orderBy: { createdAt: 'desc' } }),
+      prisma.charger.findMany({
+        where: { hostId: req.user.id },
+        include: { photos: { select: PHOTO_SELECT, orderBy: { createdAt: 'asc' } } },
+        orderBy: { createdAt: 'desc' },
+      }),
       prisma.booking.findMany({ where: { hostId: req.user.id }, orderBy: { createdAt: 'desc' } }),
     ]);
 

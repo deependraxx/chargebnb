@@ -88,6 +88,22 @@ export const api = {
       method: 'DELETE',
     });
   },
+  uploadChargerPhoto(chargerId, payload) {
+    return request(`/chargers/${chargerId}/photos`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  setCoverPhoto(chargerId, photoId) {
+    return request(`/chargers/${chargerId}/photos/${photoId}/cover`, {
+      method: 'PATCH',
+    });
+  },
+  deleteChargerPhoto(chargerId, photoId) {
+    return request(`/chargers/${chargerId}/photos/${photoId}`, {
+      method: 'DELETE',
+    });
+  },
 
   // Bookings
   getBookings(role = 'driver') {

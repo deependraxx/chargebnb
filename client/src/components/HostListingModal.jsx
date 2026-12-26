@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
-import { X, Zap, MapPin, Check, Loader2, LocateFixed } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { X, Zap, MapPin, Check, Loader2, LocateFixed, ImagePlus, Star, Trash2 } from 'lucide-react';
 import MapView from './MapView.jsx';
 import { AMENITY_OPTIONS, formatINR } from '../utils/pricing.js';
 import { requestBrowserLocation } from '../utils/geo.js';
+import { compressImageFile, formatBytes } from '../utils/images.js';
+import { api } from '../api.js';
 
 const PARKING_TYPES = [
   'Covered Driveway',
@@ -57,7 +59,74 @@ export default function HostListingModal({ existingCharger = null, onClose, onSa
 
   const [saving, setSaving] = useState(false);
   const [locating, setLocating] = useState(false);
+  const [compressing, setCompressing] = useState(false);
+  const [existingPhotos, setExistingPhotos] = useState(existingCharger?.photos || []);
+  const [stagedPhotos, setStagedPhotos] = useState([]);
   const [error, setError] = useState('');
+  const fileInputRef = useRef(null);
+
+  const totalPhotos = existingPhotos.length + stagedPhotos.length;
+
+  const handleFilesSelected = async (fileList) => {
+    const files = Array.from(fileList || []);
+    if (files.length === 0) return;
+
+    const remaining = 5 - totalPhotos;
+    if (remaining <= 0) {
+      setError('Maximum 5 photos allowed per charger.');
+      return;
+    }
+
+    setError('');
+    setCompressing(true);
+    try {
+      const toProcess = files.slice(0, remaining);
+      const compressed = [];
+      for (const file of toProcess) {
+        const result = await compressImageFile(file);
+        compressed.push({
+          tempId: `staged-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          ...result,
+        });
+      }
+      setStagedPhotos((prev) => [...prev, ...compressed]);
+    } catch (err) {
+      setError(err.message || 'Could not process selected photo.');
+    } finally {
+      setCompressing(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const handleDeleteExistingPhoto = async (photoId) => {
+    if (!existingCharger?.id) return;
+    setError('');
+    try {
+      await api.deleteChargerPhoto(existingCharger.id, photoId);
+      setExistingPhotos((prev) => {
+        const filtered = prev.filter((p) => p.id !== photoId);
+        if (filtered.length > 0 && !filtered.some((p) => p.isCover)) {
+          filtered[0] = { ...filtered[0], isCover: true };
+        }
+        return filtered;
+      });
+    } catch (err) {
+      setError(err.message || 'Could not delete photo.');
+    }
+  };
+
+  const handleSetExistingCover = async (photoId) => {
+    if (!existingCharger?.id) return;
+    setError('');
+    try {
+      await api.setCoverPhoto(existingCharger.id, photoId);
+      setExistingPhotos((prev) =>
+        prev.map((p) => ({ ...p, isCover: p.id === photoId }))
+      );
+    } catch (err) {
+      setError(err.message || 'Could not set cover photo.');
+    }
+  };
 
   const handleUseMyLocation = async () => {
     setError('');
@@ -90,7 +159,7 @@ export default function HostListingModal({ existingCharger = null, onClose, onSa
     setError('');
     setSaving(true);
     try {
-      await onSave(form, existingCharger?.id);
+      await onSave(form, existingCharger?.id, stagedPhotos);
     } catch (err) {
       setError(err.message || 'Could not save listing.');
     } finally {
@@ -256,6 +325,119 @@ export default function HostListingModal({ existingCharger = null, onClose, onSa
                     className="mt-1 w-full px-3 py-2 text-sm border border-slate-200 rounded-xl tracking-widest font-bold focus:outline-none focus:border-emerald-500"
                   />
                 </div>
+              </div>
+
+              {/* Real Charger Photos Uploader */}
+              <div className="space-y-2.5 p-4 rounded-2xl bg-slate-50 border border-slate-200/80">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                    <ImagePlus className="w-4 h-4 text-emerald-600" />
+                    Real Charger Photos ({totalPhotos}/5)
+                  </label>
+                  <button
+                    type="button"
+                    disabled={compressing || totalPhotos >= 5}
+                    onClick={() => fileInputRef.current?.click()}
+                    className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white text-[11px] font-bold transition-colors"
+                  >
+                    {compressing ? (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <ImagePlus className="w-3 h-3" />
+                    )}
+                    {compressing ? 'Optimizing…' : 'Upload photo'}
+                  </button>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    multiple
+                    className="hidden"
+                    onChange={(e) => handleFilesSelected(e.target.files)}
+                  />
+                </div>
+
+                {totalPhotos === 0 ? (
+                  <div
+                    onClick={() => fileInputRef.current?.click()}
+                    className="border-2 border-dashed border-slate-300 hover:border-emerald-400 rounded-xl p-5 text-center cursor-pointer transition-colors bg-white"
+                  >
+                    <ImagePlus className="w-6 h-6 text-slate-400 mx-auto mb-1" />
+                    <p className="text-xs font-semibold text-slate-700">
+                      Click to upload JPEG, PNG, or WebP photos
+                    </p>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      Auto-compressed for fast loading · stored permanently in Neon DB
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                    {existingPhotos.map((p) => (
+                      <div
+                        key={p.id}
+                        className="relative group aspect-[4/3] rounded-xl overflow-hidden border border-slate-200 bg-white"
+                      >
+                        <img
+                          src={p.url}
+                          alt="Charger"
+                          className="w-full h-full object-cover"
+                        />
+                        {p.isCover && (
+                          <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[9px] font-bold">
+                            Cover
+                          </span>
+                        )}
+                        <div className="absolute inset-0 bg-slate-900/45 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-1.5">
+                          {!p.isCover && (
+                            <button
+                              type="button"
+                              onClick={() => handleSetExistingCover(p.id)}
+                              title="Set as cover photo"
+                              className="p-1.5 rounded-full bg-white text-amber-600 hover:bg-amber-50"
+                            >
+                              <Star className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteExistingPhoto(p.id)}
+                            title="Delete photo"
+                            className="p-1.5 rounded-full bg-white text-rose-600 hover:bg-rose-50"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                    {stagedPhotos.map((p, idx) => (
+                      <div
+                        key={p.tempId}
+                        className="relative group aspect-[4/3] rounded-xl overflow-hidden border border-emerald-300 bg-white"
+                      >
+                        <img
+                          src={p.previewUrl}
+                          alt="Upload preview"
+                          className="w-full h-full object-cover"
+                        />
+                        <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-slate-900/80 text-white text-[9px] font-bold">
+                          {existingPhotos.length === 0 && idx === 0
+                            ? 'Cover'
+                            : formatBytes(p.sizeBytes)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setStagedPhotos((prev) => prev.filter((item) => item.tempId !== p.tempId))
+                          }
+                          title="Remove"
+                          className="absolute top-1 right-1 p-1 rounded-full bg-white/95 text-rose-600 shadow"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {/* Visual style */}

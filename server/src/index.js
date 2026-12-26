@@ -1,8 +1,11 @@
 import express from 'express';
 import cors from 'cors';
+import helmet from 'helmet';
+import rateLimit from 'express-rate-limit';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { config } from './config.js';
 import { prisma, formatCharger, formatBooking } from './db.js';
 import { resetAndSeedDatabase } from '../prisma/seed.js';
 import {
@@ -15,15 +18,101 @@ import {
   setSessionCookie,
   verifyPassword,
 } from './auth.js';
+import {
+  chargerBaseSchema,
+  createBookingSchema,
+  createReviewSchema,
+  loginSchema,
+  pricingPreviewSchema,
+  signupSchema,
+  updateChargerSchema,
+  updateProfileSchema,
+  validate,
+} from './validation.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
-const PORT = process.env.PORT || 3001;
 
-app.use(cors({ origin: true, credentials: true }));
-app.use(express.json());
+if (config.trustProxy) {
+  app.set('trust proxy', 1);
+}
+
+// Security headers (CSP allows CARTO/OpenStreetMap tiles and Google Fonts)
+app.use(
+  helmet({
+    crossOriginEmbedderPolicy: false,
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'", "'unsafe-inline'"],
+        styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+        fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
+        imgSrc: [
+          "'self'",
+          'data:',
+          'blob:',
+          'https://*.basemaps.cartocdn.com',
+          'https://*.tile.openstreetmap.org',
+        ],
+        connectSrc: ["'self'"],
+      },
+    },
+  })
+);
+
+// Strict CORS allowlist
+app.use(
+  cors({
+    origin(origin, cb) {
+      if (!origin) return cb(null, true); // same-origin / curl / health checks
+      if (config.clientOrigins.includes(origin)) return cb(null, true);
+      return cb(new Error('Origin not allowed by CORS policy.'));
+    },
+    credentials: true,
+  })
+);
+
+app.use(express.json({ limit: '256kb' }));
+
+// Structured lightweight request logging
+app.use((req, res, next) => {
+  const start = Date.now();
+  res.on('finish', () => {
+    if (req.path.startsWith('/api')) {
+      const ms = Date.now() - start;
+      const line = JSON.stringify({
+        ts: new Date().toISOString(),
+        method: req.method,
+        path: req.path,
+        status: res.statusCode,
+        ms,
+      });
+      console.log(line);
+    }
+  });
+  next();
+});
+
+// Rate limiting
+const apiLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 180,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many requests. Please slow down and try again shortly.' },
+});
+
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: config.isProd ? 15 : 100,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many authentication attempts. Please try again in 15 minutes.' },
+});
+
+app.use('/api', apiLimiter);
 
 const PROMO_CODES = {
   CHARGE10: 0.1,
@@ -96,7 +185,6 @@ function maskPublicCharger(charger, viewerId = null) {
   };
 }
 
-// Wrap async Express route handlers to forward errors cleanly
 const asyncHandler = (fn) => (req, res, next) =>
   Promise.resolve(fn(req, res, next)).catch(next);
 
@@ -137,7 +225,7 @@ function requireAuth(req, res, next) {
 
 app.use('/api', attachUser);
 
-// Health check (verifies DB connectivity)
+// Health check
 app.get(
   '/api/health',
   asyncHandler(async (req, res) => {
@@ -145,7 +233,9 @@ app.get(
     res.json({
       status: 'ok',
       service: 'chargebnb-api',
+      env: config.nodeEnv,
       database: 'connected',
+      demoMode: config.allowDemoReset,
       time: new Date().toISOString(),
     });
   })
@@ -157,31 +247,21 @@ app.get(
 
 app.post(
   '/api/auth/signup',
+  authLimiter,
   asyncHandler(async (req, res) => {
-    const { name, email, password, role = 'both', phone = '', vehicleModel = '' } = req.body || {};
-    const cleanName = String(name || '').trim();
+    const check = validate(signupSchema, req.body);
+    if (!check.ok) {
+      return res.status(400).json({ error: check.error, details: check.details });
+    }
+    const { name, email, password, role, phone, vehicleModel } = check.data;
     const cleanEmail = normalizeEmail(email);
-    const cleanPassword = String(password || '');
-
-    if (cleanName.length < 2) {
-      return res.status(400).json({ error: 'Please enter your full name (at least 2 characters).' });
-    }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      return res.status(400).json({ error: 'Please enter a valid email address.' });
-    }
-    if (cleanPassword.length < 6) {
-      return res.status(400).json({ error: 'Password must be at least 6 characters long.' });
-    }
-
-    const validRoles = ['driver', 'host', 'both'];
-    const assignedRole = validRoles.includes(role) ? role : 'both';
 
     const existing = await prisma.user.findUnique({ where: { email: cleanEmail } });
     if (existing) {
       return res.status(409).json({ error: 'An account with this email already exists. Try logging in.' });
     }
 
-    const { salt, hash } = hashPassword(cleanPassword);
+    const { salt, hash } = hashPassword(password);
     const userId = `usr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
     const sessionRecord = createSessionRecord(userId);
 
@@ -189,13 +269,13 @@ app.post(
       const created = await tx.user.create({
         data: {
           id: userId,
-          name: cleanName,
+          name,
           email: cleanEmail,
           passwordSalt: salt,
           passwordHash: hash,
-          role: assignedRole,
-          phone: String(phone || '').trim(),
-          vehicleModel: String(vehicleModel || '').trim(),
+          role,
+          phone,
+          vehicleModel,
           memberSince: String(new Date().getFullYear()),
           superhost: false,
         },
@@ -218,17 +298,17 @@ app.post(
 
 app.post(
   '/api/auth/login',
+  authLimiter,
   asyncHandler(async (req, res) => {
-    const { email, password } = req.body || {};
-    const cleanEmail = normalizeEmail(email);
-    const cleanPassword = String(password || '');
-
-    if (!cleanEmail || !cleanPassword) {
-      return res.status(400).json({ error: 'Email and password are required.' });
+    const check = validate(loginSchema, req.body);
+    if (!check.ok) {
+      return res.status(400).json({ error: check.error, details: check.details });
     }
+    const { email, password } = check.data;
+    const cleanEmail = normalizeEmail(email);
 
     const user = await prisma.user.findUnique({ where: { email: cleanEmail } });
-    if (!user || !verifyPassword(cleanPassword, user.passwordSalt, user.passwordHash)) {
+    if (!user || !verifyPassword(password, user.passwordSalt, user.passwordHash)) {
       return res.status(401).json({ error: 'Invalid email or password.' });
     }
 
@@ -272,32 +352,20 @@ app.patch(
   '/api/auth/me',
   requireAuth,
   asyncHandler(async (req, res) => {
-    const { name, phone, vehicleModel, role } = req.body || {};
-    const data = {};
-
-    if (name !== undefined && String(name).trim().length >= 2) {
-      data.name = String(name).trim();
+    const check = validate(updateProfileSchema, req.body);
+    if (!check.ok) {
+      return res.status(400).json({ error: check.error, details: check.details });
     }
-    if (phone !== undefined) {
-      data.phone = String(phone).trim();
-    }
-    if (vehicleModel !== undefined) {
-      data.vehicleModel = String(vehicleModel).trim();
-    }
-    if (role && ['driver', 'host', 'both'].includes(role)) {
-      data.role = role;
-    }
-
     const updated = await prisma.user.update({
       where: { id: req.user.id },
-      data,
+      data: check.data,
     });
     res.json({ user: sanitizeUser(updated) });
   })
 );
 
 // ========================
-// CHARGER ROUTES
+// CHARGER & REVIEW ROUTES
 // ========================
 
 app.get(
@@ -388,12 +456,144 @@ app.get(
       return res.status(404).json({ error: 'Charger not found' });
     }
 
-    const bookedSlots = await prisma.booking.findMany({
-      where: { chargerId: row.id, status: { not: 'cancelled' } },
-      select: { date: true, startHour: true, durationHours: true, status: true },
+    const [bookedSlots, reviews] = await Promise.all([
+      prisma.booking.findMany({
+        where: { chargerId: row.id, status: { not: 'cancelled' } },
+        select: { date: true, startHour: true, durationHours: true, status: true },
+      }),
+      prisma.review.findMany({
+        where: { chargerId: row.id },
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+        select: {
+          id: true,
+          authorName: true,
+          rating: true,
+          comment: true,
+          createdAt: true,
+        },
+      }),
+    ]);
+
+    res.json({
+      charger: maskPublicCharger(formatCharger(row), req.user?.id),
+      bookedSlots,
+      reviews,
+    });
+  })
+);
+
+app.get(
+  '/api/chargers/:id/reviews',
+  asyncHandler(async (req, res) => {
+    const reviews = await prisma.review.findMany({
+      where: { chargerId: req.params.id },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        authorName: true,
+        rating: true,
+        comment: true,
+        createdAt: true,
+      },
+    });
+    res.json({ reviews, total: reviews.length });
+  })
+);
+
+app.post(
+  '/api/chargers/:id/reviews',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const check = validate(createReviewSchema, req.body);
+    if (!check.ok) {
+      return res.status(400).json({ error: check.error, details: check.details });
+    }
+    const { bookingId, rating, comment } = check.data;
+
+    const result = await prisma.$transaction(async (tx) => {
+      const charger = await tx.charger.findUnique({ where: { id: req.params.id } });
+      if (!charger) {
+        return { errorStatus: 404, error: 'Charger not found.' };
+      }
+      if (charger.hostId === req.user.id) {
+        return { errorStatus: 403, error: 'Hosts cannot review their own charger.' };
+      }
+
+      // Require a real non-cancelled booking by this driver for verified reviews
+      let targetBooking = null;
+      if (bookingId) {
+        targetBooking = await tx.booking.findUnique({
+          where: { id: bookingId },
+          include: { review: true },
+        });
+        if (!targetBooking || targetBooking.chargerId !== charger.id) {
+          return { errorStatus: 404, error: 'Booking not found for this charger.' };
+        }
+        if (targetBooking.driverId !== req.user.id) {
+          return { errorStatus: 403, error: 'You can only review your own bookings.' };
+        }
+        if (targetBooking.status === 'cancelled') {
+          return { errorStatus: 400, error: 'Cancelled bookings cannot be reviewed.' };
+        }
+        if (targetBooking.review) {
+          return { errorStatus: 409, error: 'You already reviewed this booking.' };
+        }
+      } else {
+        targetBooking = await tx.booking.findFirst({
+          where: {
+            chargerId: charger.id,
+            driverId: req.user.id,
+            status: { not: 'cancelled' },
+            review: null,
+          },
+          orderBy: { createdAt: 'desc' },
+        });
+        if (!targetBooking) {
+          return {
+            errorStatus: 403,
+            error: 'Book this charger first to leave a verified review.',
+          };
+        }
+      }
+
+      const review = await tx.review.create({
+        data: {
+          chargerId: charger.id,
+          bookingId: targetBooking.id,
+          authorId: req.user.id,
+          authorName: req.user.name,
+          rating,
+          comment,
+        },
+        select: {
+          id: true,
+          chargerId: true,
+          bookingId: true,
+          authorName: true,
+          rating: true,
+          comment: true,
+          createdAt: true,
+        },
+      });
+
+      // Incrementally update average rating on the charger
+      const prevCount = charger.reviewsCount || 0;
+      const newCount = prevCount + 1;
+      const newRating = Number((((charger.rating * prevCount) + rating) / newCount).toFixed(2));
+
+      await tx.charger.update({
+        where: { id: charger.id },
+        data: { rating: newRating, reviewsCount: newCount },
+      });
+
+      return { review, rating: newRating, reviewsCount: newCount };
     });
 
-    res.json({ charger: maskPublicCharger(formatCharger(row), req.user?.id), bookedSlots });
+    if (result.error) {
+      return res.status(result.errorStatus).json({ error: result.error });
+    }
+    res.status(201).json(result);
   })
 );
 
@@ -401,21 +601,19 @@ app.post(
   '/api/chargers',
   requireAuth,
   asyncHandler(async (req, res) => {
-    const body = req.body || {};
-    const required = ['title', 'neighborhood', 'address', 'connectorType', 'powerKw', 'pricePerHour'];
-    for (const field of required) {
-      if (!body[field] && body[field] !== 0) {
-        return res.status(400).json({ error: `Missing required field: ${field}` });
-      }
+    const check = validate(chargerBaseSchema, req.body);
+    if (!check.ok) {
+      return res.status(400).json({ error: check.error, details: check.details });
     }
+    const body = check.data;
 
     const count = await prisma.charger.count();
     const id = `chg-${Date.now().toString(36)}`;
     const scenes = ['solar', 'villa', 'garage', 'basement', 'carport', 'fastbay'];
     const themes = ['emerald', 'teal', 'sky', 'indigo', 'cyan', 'slate'];
 
-    const lat = Number(body.lat) || 12.95 + (Math.random() - 0.5) * 0.08;
-    const lng = Number(body.lng) || 77.63 + (Math.random() - 0.5) * 0.08;
+    const lat = body.lat ?? 12.95 + (Math.random() - 0.5) * 0.08;
+    const lng = body.lng ?? 77.63 + (Math.random() - 0.5) * 0.08;
     const amenities =
       Array.isArray(body.amenities) && body.amenities.length > 0 ? body.amenities : ['Covered', 'CCTV'];
 
@@ -428,34 +626,34 @@ app.post(
           hostSince: req.user.memberSince || '2026',
           hostResponseTime: '~5 mins',
           hostSuperhost: Boolean(req.user.superhost),
-          title: String(body.title).trim(),
-          neighborhood: String(body.neighborhood).trim(),
-          city: String(body.city || 'Bengaluru').trim(),
-          address: String(body.address).trim(),
+          title: body.title,
+          neighborhood: body.neighborhood,
+          city: body.city,
+          address: body.address,
           lat: Number(lat.toFixed(5)),
           lng: Number(lng.toFixed(5)),
-          connectorType: String(body.connectorType),
-          powerKw: Number(body.powerKw),
-          chargerBrand: String(body.chargerBrand || `${body.powerKw}kW Smart Wallbox`).trim(),
-          pricePerHour: Math.round(Number(body.pricePerHour)),
+          connectorType: body.connectorType,
+          powerKw: body.powerKw,
+          chargerBrand: body.chargerBrand || `${body.powerKw}kW Smart Wallbox`,
+          pricePerHour: body.pricePerHour,
           rating: 5.0,
           reviewsCount: 0,
           distanceKm: Number((1.2 + Math.random() * 6.5).toFixed(1)),
-          parkingType: String(body.parkingType || 'Covered Driveway'),
-          instantBook: body.instantBook !== false,
-          availableNow: body.availableNow !== false,
+          parkingType: body.parkingType,
+          instantBook: body.instantBook,
+          availableNow: body.availableNow,
           active: true,
-          openHour: Number.isFinite(Number(body.openHour)) ? Number(body.openHour) : 6,
-          closeHour: Number.isFinite(Number(body.closeHour)) ? Number(body.closeHour) : 23,
+          openHour: body.openHour,
+          closeHour: Math.max(body.openHour + 1, body.closeHour),
           amenitiesJson: JSON.stringify(amenities),
-          vehicleSize: String(body.vehicleSize || 'SUV / Sedan'),
-          cableIncluded: body.cableIncluded !== false,
+          vehicleSize: body.vehicleSize,
+          cableIncluded: body.cableIncluded,
           accessInstructions:
-            String(body.accessInstructions || '').trim() ||
+            body.accessInstructions ||
             'Park inside the marked bay and enter your booking PIN on the gate keypad.',
-          gatePin: String(body.gatePin || generatePin()).trim(),
+          gatePin: body.gatePin || generatePin(),
           description:
-            String(body.description || '').trim() ||
+            body.description ||
             `Clean, reliable ${body.powerKw} kW ${body.connectorType} home EV charger available for easy neighborhood top-ups.`,
           visualTheme: body.visualTheme || themes[count % themes.length],
           sceneType: body.sceneType || scenes[count % scenes.length],
@@ -488,47 +686,16 @@ app.patch(
       return res.status(403).json({ error: 'You can only edit your own charger listings.' });
     }
 
-    const allowed = [
-      'title',
-      'neighborhood',
-      'city',
-      'address',
-      'lat',
-      'lng',
-      'connectorType',
-      'powerKw',
-      'chargerBrand',
-      'pricePerHour',
-      'parkingType',
-      'instantBook',
-      'availableNow',
-      'active',
-      'openHour',
-      'closeHour',
-      'vehicleSize',
-      'cableIncluded',
-      'accessInstructions',
-      'gatePin',
-      'description',
-      'visualTheme',
-      'sceneType',
-    ];
+    const check = validate(updateChargerSchema, req.body);
+    if (!check.ok) {
+      return res.status(400).json({ error: check.error, details: check.details });
+    }
 
-    const data = {};
-    for (const key of allowed) {
-      if (req.body[key] !== undefined) {
-        data[key] = req.body[key];
-      }
+    const { amenities, ...rest } = check.data;
+    const data = { ...rest };
+    if (amenities !== undefined) {
+      data.amenitiesJson = JSON.stringify(amenities);
     }
-    if (Array.isArray(req.body.amenities)) {
-      data.amenitiesJson = JSON.stringify(req.body.amenities);
-    }
-    if (data.powerKw !== undefined) data.powerKw = Number(data.powerKw);
-    if (data.pricePerHour !== undefined) data.pricePerHour = Math.round(Number(data.pricePerHour));
-    if (data.lat !== undefined) data.lat = Number(data.lat);
-    if (data.lng !== undefined) data.lng = Number(data.lng);
-    if (data.openHour !== undefined) data.openHour = Number(data.openHour);
-    if (data.closeHour !== undefined) data.closeHour = Number(data.closeHour);
 
     const updated = await prisma.charger.update({
       where: { id: req.params.id },
@@ -555,7 +722,7 @@ app.delete(
 );
 
 // ========================
-// BOOKING ROUTES (AUTH + ATOMIC TRANSACTIONS)
+// BOOKING ROUTES
 // ========================
 
 app.get(
@@ -578,6 +745,7 @@ app.get(
 
     const rows = await prisma.booking.findMany({
       where,
+      include: { review: { select: { id: true, rating: true, comment: true } } },
       orderBy: { createdAt: 'desc' },
     });
     res.json({ bookings: rows.map(formatBooking), total: rows.length });
@@ -587,8 +755,12 @@ app.get(
 app.post(
   '/api/pricing/preview',
   asyncHandler(async (req, res) => {
-    const { chargerId, durationHours = 1, promoCode = '' } = req.body || {};
-    const charger = await prisma.charger.findUnique({ where: { id: String(chargerId || '') } });
+    const check = validate(pricingPreviewSchema, req.body);
+    if (!check.ok) {
+      return res.status(400).json({ error: check.error, details: check.details });
+    }
+    const { chargerId, durationHours, promoCode } = check.data;
+    const charger = await prisma.charger.findUnique({ where: { id: chargerId } });
     if (!charger) {
       return res.status(404).json({ error: 'Charger not found' });
     }
@@ -607,6 +779,10 @@ app.post(
   '/api/bookings',
   requireAuth,
   asyncHandler(async (req, res) => {
+    const check = validate(createBookingSchema, req.body);
+    if (!check.ok) {
+      return res.status(400).json({ error: check.error, details: check.details });
+    }
     const {
       chargerId,
       date,
@@ -617,20 +793,10 @@ app.post(
       vehicleModel,
       paymentMethod,
       promoCode,
-    } = req.body || {};
-
-    if (!chargerId || !date || startHour === undefined || !durationHours) {
-      return res.status(400).json({ error: 'Missing required booking fields.' });
-    }
-
-    const start = Number(startHour);
-    const duration = Number(durationHours);
-    if (Number.isNaN(start) || Number.isNaN(duration) || duration <= 0 || duration > 12) {
-      return res.status(400).json({ error: 'Invalid booking duration.' });
-    }
+    } = check.data;
 
     const result = await prisma.$transaction(async (tx) => {
-      const charger = await tx.charger.findUnique({ where: { id: String(chargerId) } });
+      const charger = await tx.charger.findUnique({ where: { id: chargerId } });
       if (!charger) {
         return { errorStatus: 404, error: 'Charger not found.' };
       }
@@ -639,11 +805,11 @@ app.post(
       }
 
       const sameDayBookings = await tx.booking.findMany({
-        where: { chargerId: charger.id, date: String(date), status: { not: 'cancelled' } },
+        where: { chargerId: charger.id, date, status: { not: 'cancelled' } },
       });
 
       const conflict = sameDayBookings.find((b) =>
-        hasOverlap(b, { date: String(date), startHour: start, durationHours: duration })
+        hasOverlap(b, { date, startHour, durationHours })
       );
       if (conflict) {
         return {
@@ -656,7 +822,7 @@ app.post(
 
       const pricing = computePricing({
         pricePerHour: charger.pricePerHour,
-        durationHours: duration,
+        durationHours,
         powerKw: charger.powerKw,
         promoCode,
       });
@@ -671,14 +837,14 @@ app.post(
           hostId: charger.hostId,
           hostName: charger.hostName,
           driverId: req.user.id,
-          driverName: String(driverName || req.user.name).trim(),
-          driverEmail: String(driverEmail || req.user.email).trim(),
-          vehicleModel: String(vehicleModel || req.user.vehicleModel || 'EV').trim(),
+          driverName: driverName || req.user.name,
+          driverEmail: driverEmail || req.user.email,
+          vehicleModel: vehicleModel || req.user.vehicleModel || 'EV',
           connectorType: charger.connectorType,
           powerKw: charger.powerKw,
-          date: String(date),
-          startHour: start,
-          durationHours: duration,
+          date,
+          startHour,
+          durationHours,
           estimatedKwh: pricing.estimatedKwh,
           pricePerHour: charger.pricePerHour,
           subtotal: pricing.subtotal,
@@ -687,7 +853,7 @@ app.post(
           serviceFee: pricing.serviceFee,
           gst: pricing.gst,
           total: pricing.total,
-          paymentMethod: String(paymentMethod || 'UPI •••• @okaxis').trim(),
+          paymentMethod: paymentMethod || 'UPI •••• @okaxis',
           transactionId: generateTxnId(),
           gatePin: charger.gatePin || generatePin(),
           accessInstructions: charger.accessInstructions,
@@ -725,7 +891,7 @@ app.post(
 );
 
 // ========================
-// HOST DASHBOARD (AUTH REQUIRED)
+// HOST DASHBOARD
 // ========================
 
 app.get(
@@ -766,20 +932,23 @@ app.get(
   })
 );
 
-// Reset demo data
+// Demo reset — disabled by default in production!
 app.post(
   '/api/reset',
   asyncHandler(async (req, res) => {
+    if (!config.allowDemoReset) {
+      return res.status(403).json({ error: 'Demo reset is disabled in production.' });
+    }
     const counts = await resetAndSeedDatabase(prisma);
     clearSessionCookie(res);
     res.json({ reset: true, ...counts });
   })
 );
 
-// Serve production build if present
+// Serve production frontend build if present
 const clientDist = path.resolve(__dirname, '../../client/dist');
 if (fs.existsSync(clientDist)) {
-  app.use(express.static(clientDist));
+  app.use(express.static(clientDist, { maxAge: config.isProd ? '7d' : 0 }));
   app.get('*', (req, res) => {
     if (!req.path.startsWith('/api')) {
       res.sendFile(path.join(clientDist, 'index.html'));
@@ -787,17 +956,50 @@ if (fs.existsSync(clientDist)) {
       res.status(404).json({ error: 'API route not found' });
     }
   });
+} else {
+  app.use('/api', (req, res) => {
+    res.status(404).json({ error: 'API route not found' });
+  });
 }
 
 // Global error handler
 app.use((err, req, res, next) => {
-  console.error('API Error:', err);
+  console.error(
+    JSON.stringify({
+      ts: new Date().toISOString(),
+      level: 'error',
+      path: req.path,
+      code: err?.code,
+      message: err?.message,
+    })
+  );
+  if (err?.message === 'Origin not allowed by CORS policy.') {
+    return res.status(403).json({ error: err.message });
+  }
   if (err?.code === 'P2002') {
     return res.status(409).json({ error: 'A record with that unique value already exists.' });
+  }
+  if (err?.type === 'entity.parse.failed') {
+    return res.status(400).json({ error: 'Invalid JSON request body.' });
   }
   res.status(500).json({ error: 'Internal server error.' });
 });
 
-app.listen(PORT, () => {
-  console.log(`ChargeBnB API (Prisma) running on http://localhost:${PORT}`);
+const server = app.listen(config.port, () => {
+  console.log(
+    `ChargeBnB API (${config.nodeEnv}) running on http://localhost:${config.port} [demoReset=${config.allowDemoReset}]`
+  );
 });
+
+// Graceful shutdown
+async function shutdown(signal) {
+  console.log(`Received ${signal}, shutting down gracefully...`);
+  server.close(async () => {
+    await prisma.$disconnect();
+    process.exit(0);
+  });
+  setTimeout(() => process.exit(1), 8000).unref();
+}
+
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));

@@ -17,6 +17,7 @@ import { formatDateLabel, formatHour, formatINR, getConnectorColor } from '../ut
 
 export default function HostDashboard({
   hostData,
+  demoMode = false,
   onAddListing,
   onEditListing,
   onToggleActive,
@@ -73,13 +74,15 @@ export default function HostDashboard({
         </div>
 
         <div className="flex items-center gap-2">
-          <button
-            onClick={onResetDemo}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-600 transition-colors"
-            title="Reset demo listings and bookings"
-          >
-            <RotateCcw className="w-3.5 h-3.5" /> Reset demo
-          </button>
+          {demoMode && (
+            <button
+              onClick={onResetDemo}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-600 transition-colors"
+              title="Reset demo listings and bookings"
+            >
+              <RotateCcw className="w-3.5 h-3.5" /> Reset demo
+            </button>
+          )}
           <button
             onClick={onAddListing}
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-sm shadow-emerald-600/20 transition-colors"

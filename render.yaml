@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: chargebnb
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 3001
+      - key: TRUST_PROXY
+        value: "true"
+      - key: ALLOW_DEMO_RESET
+        value: "false"
+      - key: DATABASE_URL
+        sync: false # Set to your managed PostgreSQL connection string
+      - key: CLIENT_ORIGIN
+        sync: false # e.g. https://chargebnb.onrender.com
+      - key: VITE_HIDE_DEMO_LOGIN
+        value: "true"

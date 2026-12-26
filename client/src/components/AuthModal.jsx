@@ -253,29 +253,31 @@ export default function AuthModal({ initialMode = 'login', reason = '', onClose,
             <span>Salted scrypt passwords & HttpOnly session cookies</span>
           </div>
 
-          {/* Quick demo accounts */}
-          <div className="pt-3 border-t border-slate-100 space-y-2">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 text-center">
-              Quick demo sign-in
+          {/* Quick demo accounts (hidden when VITE_HIDE_DEMO_LOGIN=true) */}
+          {import.meta.env.VITE_HIDE_DEMO_LOGIN !== 'true' && (
+            <div className="pt-3 border-t border-slate-100 space-y-2">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 text-center">
+                Quick demo sign-in
+              </div>
+              <div className="space-y-1.5">
+                {DEMO_ACCOUNTS.map((demo) => (
+                  <button
+                    key={demo.email}
+                    type="button"
+                    disabled={loading}
+                    onClick={() => handleQuickDemo(demo)}
+                    className="w-full flex items-center justify-between px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-emerald-50 hover:border-emerald-300 transition-all text-left"
+                  >
+                    <div>
+                      <div className="text-xs font-bold text-slate-800">{demo.label}</div>
+                      <div className="text-[11px] text-slate-500">{demo.email}</div>
+                    </div>
+                    <span className="text-[11px] font-semibold text-emerald-700">{demo.hint}</span>
+                  </button>
+                ))}
+              </div>
             </div>
-            <div className="space-y-1.5">
-              {DEMO_ACCOUNTS.map((demo) => (
-                <button
-                  key={demo.email}
-                  type="button"
-                  disabled={loading}
-                  onClick={() => handleQuickDemo(demo)}
-                  className="w-full flex items-center justify-between px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-emerald-50 hover:border-emerald-300 transition-all text-left"
-                >
-                  <div>
-                    <div className="text-xs font-bold text-slate-800">{demo.label}</div>
-                    <div className="text-[11px] text-slate-500">{demo.email}</div>
-                  </div>
-                  <span className="text-[11px] font-semibold text-emerald-700">{demo.hint}</span>
-                </button>
-              ))}
-            </div>
-          </div>
+          )}
         </form>
       </div>
     </div>

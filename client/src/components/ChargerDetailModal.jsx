@@ -29,6 +29,7 @@ import {
 
 export default function ChargerDetailModal({ charger, onClose, onProceedToCheckout }) {
   const [bookedSlots, setBookedSlots] = useState([]);
+  const [reviews, setReviews] = useState([]);
   const [loadingSlots, setLoadingSlots] = useState(true);
   const [date, setDate] = useState(getTodayISO(0));
   const [durationHours, setDurationHours] = useState(2);
@@ -43,10 +44,16 @@ export default function ChargerDetailModal({ charger, onClose, onProceedToChecko
     api
       .getCharger(charger.id)
       .then((res) => {
-        if (active) setBookedSlots(res.bookedSlots || []);
+        if (active) {
+          setBookedSlots(res.bookedSlots || []);
+          setReviews(res.reviews || []);
+        }
       })
       .catch(() => {
-        if (active) setBookedSlots([]);
+        if (active) {
+          setBookedSlots([]);
+          setReviews([]);
+        }
       })
       .finally(() => {
         if (active) setLoadingSlots(false);
@@ -235,6 +242,39 @@ export default function ChargerDetailModal({ charger, onClose, onProceedToChecko
                   unlock instantly on your receipt after booking confirmation. Area:{' '}
                   <span className="font-medium text-slate-700">{charger.neighborhood}</span>.
                 </div>
+              </div>
+
+              {/* Verified Reviews */}
+              <div className="space-y-2.5 pt-2 border-t border-slate-100">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                    <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
+                    Verified Driver Reviews ({reviews.length})
+                  </h3>
+                </div>
+                {reviews.length === 0 ? (
+                  <p className="text-xs text-slate-400">
+                    No written reviews yet. Book this charger to leave the first verified review!
+                  </p>
+                ) : (
+                  <div className="space-y-2 max-h-48 overflow-y-auto custom-scroll pr-1">
+                    {reviews.map((rev) => (
+                      <div
+                        key={rev.id}
+                        className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1"
+                      >
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-bold text-slate-800">{rev.authorName}</span>
+                          <span className="inline-flex items-center gap-0.5 text-amber-600 font-bold">
+                            <Star className="w-3 h-3 fill-amber-500 text-amber-500" />
+                            {rev.rating}.0
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-600 leading-relaxed">{rev.comment}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
 

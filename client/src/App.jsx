@@ -31,6 +31,7 @@ export default function App() {
 
   const [currentUser, setCurrentUser] = useState(null);
   const [authReady, setAuthReady] = useState(false);
+  const [demoMode, setDemoMode] = useState(false);
   const [authModal, setAuthModal] = useState(null); // { mode, reason }
   const [pendingAction, setPendingAction] = useState(null);
   const [showProfileModal, setShowProfileModal] = useState(false);
@@ -98,8 +99,13 @@ export default function App() {
     }
   }, []);
 
-  // Restore session cookie on page load
+  // Restore session cookie & check server mode on page load
   useEffect(() => {
+    api
+      .health()
+      .then((h) => setDemoMode(Boolean(h.demoMode)))
+      .catch(() => setDemoMode(false));
+
     api
       .getMe()
       .then((res) => {
@@ -220,6 +226,17 @@ export default function App() {
       await fetchPrivateData();
     } catch (err) {
       showToast(err.message || 'Could not cancel booking', 'error');
+    }
+  };
+
+  const handleSubmitReview = async (chargerId, payload) => {
+    try {
+      await api.createReview(chargerId, payload);
+      showToast('Thanks! Your verified review has been posted.');
+      await Promise.all([fetchChargers(filters), fetchPrivateData()]);
+    } catch (err) {
+      showToast(err.message || 'Could not submit review', 'error');
+      throw err;
     }
   };
 
@@ -379,6 +396,7 @@ export default function App() {
             bookings={bookings}
             onOpenReceipt={(b) => setActiveReceipt(b)}
             onCancelBooking={handleCancelBooking}
+            onSubmitReview={handleSubmitReview}
             onExplore={() => setActiveTab('explore')}
           />
         )}
@@ -386,6 +404,7 @@ export default function App() {
         {activeTab === 'host' && currentUser && (
           <HostDashboard
             hostData={hostData}
+            demoMode={demoMode}
             onAddListing={handleOpenNewListing}
             onEditListing={(c) => {
               setEditingCharger(c);

@@ -20,6 +20,11 @@ async function request(path, options = {}) {
 }
 
 export const api = {
+  // Health
+  health() {
+    return request('/health');
+  },
+
   // Auth
   signup(payload) {
     return request('/auth/signup', {
@@ -59,6 +64,12 @@ export const api = {
   },
   getCharger(id) {
     return request(`/chargers/${id}`);
+  },
+  createReview(chargerId, payload) {
+    return request(`/chargers/${chargerId}/reviews`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
   },
   createCharger(payload) {
     return request('/chargers', {

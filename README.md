@@ -44,6 +44,33 @@ Then open http://localhost:3001.
 - **Real Authentication & Ownership Control:** Salted `scrypt` password hashing, `HttpOnly` session cookies (`SameSite=Lax`), Bearer token support, Sign up / Log in / Log out, profile editing, route protection (`401`), and per-user ownership checks (`403`) on chargers and bookings. Public charger responses mask exact street addresses and gate PINs until booked.
 - **Demo Reset:** Click **Reset demo** in the Host Dashboard (or `POST /api/reset`) to restore seed data anytime.
 
+## Testing & Production Deployment
+
+### Run Automated Tests
+```bash
+npm test
+```
+
+### Deploy with Docker (Render / Railway / Fly.io / VPS)
+```bash
+docker build -t chargebnb .
+docker run -p 3001:3001 \
+  -e DATABASE_URL="postgresql://USER:PASSWORD@HOST:5432/chargebnb" \
+  -e CLIENT_ORIGIN="https://your-domain.com" \
+  -e ALLOW_DEMO_RESET="false" \
+  chargebnb
+```
+A ready-to-use `render.yaml` blueprint and GitHub Actions CI workflow (`.github/workflows/ci.yml`) are included.
+
+### Production Hardening Built In
+- `helmet` security headers & CSP (allowing map tiles + fonts)
+- `express-rate-limit` on API and auth endpoints
+- `zod` request validation across all mutating routes
+- `Secure` + `HttpOnly` + `SameSite=Lax` cookies in production, `trust proxy` support, and strict `CLIENT_ORIGIN` CORS allowlist
+- `POST /api/reset` automatically disabled when `NODE_ENV=production`
+- React `ErrorBoundary`, favicon, and OpenGraph meta tags
+- Graceful shutdown on `SIGTERM` / `SIGINT` and structured JSON request logs
+
 ## Demo Accounts
 | Account | Email | Password | Role |
 |---|---|---|---|

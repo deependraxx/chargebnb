@@ -1,0 +1,10 @@
+node_modules
+**/node_modules
+client/dist
+.git
+.env
+**/.env
+*.db
+*.db-journal
+server/data/db.json
+.DS_Store

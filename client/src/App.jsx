@@ -266,12 +266,36 @@ export default function App() {
     setBookingDraft(null);
     setSelectedCharger(null);
     setActiveReceipt(booking);
-    showToast(
-      emailConfigured
-        ? `Booking ${booking.id} confirmed! Receipt & PIN emailed to ${booking.driverEmail}.`
-        : `Booking ${booking.id} confirmed! Gate PIN unlocked.`
-    );
+    if (booking.status === 'pending') {
+      showToast(`Request ${booking.id} sent! Gate PIN unlocks once the host approves.`);
+    } else {
+      showToast(
+        emailConfigured
+          ? `Booking ${booking.id} confirmed! Receipt & PIN emailed to ${booking.driverEmail}.`
+          : `Booking ${booking.id} confirmed! Gate PIN unlocked.`
+      );
+    }
     await fetchPrivateData();
+  };
+
+  const handleApproveBooking = async (bookingId) => {
+    try {
+      await api.approveBooking(bookingId);
+      showToast(`Booking ${bookingId} approved! Driver received the gate PIN.`);
+      await fetchPrivateData();
+    } catch (err) {
+      showToast(err.message || 'Could not approve booking', 'error');
+    }
+  };
+
+  const handleCompleteBooking = async (bookingId) => {
+    try {
+      await api.completeBooking(bookingId);
+      showToast(`Session ${bookingId} marked complete!`);
+      await fetchPrivateData();
+    } catch (err) {
+      showToast(err.message || 'Could not complete booking', 'error');
+    }
   };
 
   const handleCancelBooking = async (bookingId) => {
@@ -519,6 +543,9 @@ export default function App() {
             }}
             onToggleActive={handleToggleActive}
             onDeleteListing={handleDeleteListing}
+            onApproveBooking={handleApproveBooking}
+            onCompleteBooking={handleCompleteBooking}
+            onCancelBooking={handleCancelBooking}
             onResetDemo={handleResetDemo}
           />
         )}

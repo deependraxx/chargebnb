@@ -334,3 +334,29 @@ export async function sendWelcomeEmail(user) {
     text: `Hi ${user.name}, welcome to ChargeBnB! Visit ${getAppUrl()} to explore nearby EV chargers or list yours.`,
   });
 }
+
+export async function sendSessionCompletedEmail(booking) {
+  const html = emailShell({
+    preheader: `Thanks for charging at ${booking.chargerTitle}! Leave a review.`,
+    heading: `Charging Session Completed · ${booking.id}`,
+    bodyHtml: `
+      <p style="margin:0 0 12px;">Hi <strong>${escapeHtml(booking.driverName)}</strong>,</p>
+      <p style="margin:0 0 16px;">Your charging session at <strong>${escapeHtml(
+        booking.chargerTitle
+      )}</strong> has been marked complete by host <strong>${escapeHtml(
+      booking.hostName
+    )}</strong>. We hope you had a smooth charge!</p>
+      <p style="margin:0 0 18px;font-size:13px;color:#475569;">Please take 15 seconds to rate the charger and help fellow EV drivers.</p>
+      <a href="${escapeHtml(
+        getAppUrl()
+      )}" style="display:inline-block;background:#059669;color:#ffffff;text-decoration:none;font-weight:700;font-size:13px;padding:11px 18px;border-radius:999px;">Leave a Review</a>
+    `,
+  });
+
+  return sendEmail({
+    to: booking.driverEmail,
+    subject: `Session Complete · Rate ${booking.chargerTitle} (${booking.id})`,
+    html,
+    text: `Your charging session (${booking.id}) at ${booking.chargerTitle} is complete! Visit ${getAppUrl()} to leave a verified review.`,
+  });
+}

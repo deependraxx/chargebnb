@@ -126,6 +126,16 @@ export const api = {
       method: 'POST',
     });
   },
+  approveBooking(id) {
+    return request(`/bookings/${id}/approve`, {
+      method: 'POST',
+    });
+  },
+  completeBooking(id) {
+    return request(`/bookings/${id}/complete`, {
+      method: 'POST',
+    });
+  },
 
   // Host
   getHostSummary() {

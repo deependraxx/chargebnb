@@ -25,11 +25,17 @@ export default function BookingsView({
   const [comment, setComment] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  const [statusFilter, setStatusFilter] = useState('all');
+
   const statusStyles = {
+    pending: 'bg-amber-50 text-amber-700 border-amber-200',
     confirmed: 'bg-emerald-50 text-emerald-700 border-emerald-200',
     completed: 'bg-slate-100 text-slate-700 border-slate-200',
     cancelled: 'bg-rose-50 text-rose-700 border-rose-200',
   };
+
+  const filteredBookings =
+    statusFilter === 'all' ? bookings : bookings.filter((b) => b.status === statusFilter);
 
   const handleReviewSubmit = async (e, booking) => {
     e.preventDefault();
@@ -86,8 +92,25 @@ export default function BookingsView({
         </button>
       </div>
 
+      <div className="flex flex-wrap items-center gap-1.5">
+        {['all', 'pending', 'confirmed', 'completed', 'cancelled'].map((st) => (
+          <button
+            key={st}
+            type="button"
+            onClick={() => setStatusFilter(st)}
+            className={`px-3 py-1 rounded-full text-xs font-semibold capitalize border transition-all ${
+              statusFilter === st
+                ? 'bg-slate-900 text-white border-slate-900'
+                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+            }`}
+          >
+            {st}
+          </button>
+        ))}
+      </div>
+
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {bookings.map((b) => {
+        {filteredBookings.map((b) => {
           const isReviewOpen = reviewingId === b.id;
           return (
             <div
@@ -127,7 +150,11 @@ export default function BookingsView({
                   <div className="text-slate-500">
                     Gate PIN:{' '}
                     <span className="font-bold text-slate-900 tracking-wider">
-                      {b.status === 'cancelled' ? '—' : b.gatePin}
+                      {b.status === 'cancelled'
+                        ? '—'
+                        : b.status === 'pending'
+                        ? 'Pending approval'
+                        : b.gatePin}
                     </span>
                   </div>
                 </div>
@@ -210,7 +237,7 @@ export default function BookingsView({
                 </div>
 
                 <div className="flex items-center gap-1.5 flex-wrap justify-end">
-                  {b.status !== 'cancelled' && !b.review && !isReviewOpen && (
+                  {b.status !== 'cancelled' && b.status !== 'pending' && !b.review && !isReviewOpen && (
                     <button
                       onClick={() => {
                         setReviewingId(b.id);
@@ -222,7 +249,7 @@ export default function BookingsView({
                       <Star className="w-3.5 h-3.5" /> Review
                     </button>
                   )}
-                  {b.status === 'confirmed' && (
+                  {(b.status === 'confirmed' || b.status === 'pending') && (
                     <button
                       onClick={() => onCancelBooking(b.id)}
                       className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-rose-200 text-rose-600 hover:bg-rose-50 text-xs font-bold transition-colors"

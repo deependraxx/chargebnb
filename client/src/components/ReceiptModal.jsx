@@ -18,6 +18,7 @@ export default function ReceiptModal({ booking, onClose, onCopyPin }) {
   if (!booking) return null;
 
   const isCancelled = booking.status === 'cancelled';
+  const isPending = booking.status === 'pending';
 
   // Deterministic pseudo-QR grid based on booking ID
   const qrPattern = Array.from({ length: 49 }, (_, i) => {
@@ -65,12 +66,20 @@ export default function ReceiptModal({ booking, onClose, onCopyPin }) {
           className={`px-6 pt-7 pb-6 text-white ${
             isCancelled
               ? 'bg-gradient-to-br from-slate-600 to-slate-800'
+              : isPending
+              ? 'bg-gradient-to-br from-amber-500 to-orange-600'
               : 'bg-gradient-to-br from-emerald-600 to-teal-700'
           }`}
         >
           <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/20 text-xs font-bold mb-3">
             <CheckCircle2 className="w-3.5 h-3.5" />
-            {isCancelled ? 'Booking Cancelled' : booking.status === 'completed' ? 'Completed Receipt' : 'Booking Confirmed'}
+            {isCancelled
+              ? 'Booking Cancelled'
+              : isPending
+              ? 'Awaiting Host Approval'
+              : booking.status === 'completed'
+              ? 'Completed Receipt'
+              : 'Booking Confirmed'}
           </div>
           <h2 className="text-2xl font-extrabold tracking-tight flex items-center gap-2">
             <ReceiptText className="w-6 h-6" />
@@ -84,7 +93,7 @@ export default function ReceiptModal({ booking, onClose, onCopyPin }) {
         {/* Body */}
         <div className="p-6 space-y-5">
           {/* Check-in PIN + QR */}
-          {!isCancelled && (
+          {!isCancelled && !isPending && booking.gatePin && (
             <div className="flex items-center justify-between gap-4 p-4 rounded-2xl bg-emerald-50 border border-emerald-200/80">
               <div className="space-y-1">
                 <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 flex items-center gap-1">
@@ -197,7 +206,7 @@ export default function ReceiptModal({ booking, onClose, onCopyPin }) {
           </div>
 
           <div className="no-print flex items-center justify-end gap-2 pt-2">
-            {!isCancelled && booking.address && (
+            {!isCancelled && !isPending && booking.address && (
               <a
                 href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(
                   booking.address

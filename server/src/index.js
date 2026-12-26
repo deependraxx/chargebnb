@@ -12,6 +12,7 @@ import {
   sendBookingConfirmationEmail,
   sendCancellationEmail,
   sendHostReservationEmail,
+  sendSessionCompletedEmail,
   sendWelcomeEmail,
 } from './email.js';
 import {
@@ -243,6 +244,42 @@ function maskPublicCharger(charger, viewerId = null) {
     accessInstructions: null,
     isOwner: false,
   };
+}
+
+function maskPendingBookingForViewer(booking, viewerId) {
+  if (!booking) return booking;
+  if (booking.status === 'pending' && booking.hostId !== viewerId) {
+    return {
+      ...booking,
+      address: `${booking.neighborhood} (exact address unlocks after host approval)`,
+      gatePin: null,
+      accessInstructions: 'Waiting for host approval to unlock gate PIN and instructions.',
+    };
+  }
+  return booking;
+}
+
+function buildEarningsChart(bookings) {
+  const days = [];
+  const today = new Date();
+  for (let i = 6; i >= 0; i -= 1) {
+    const d = new Date(today);
+    d.setDate(d.getDate() - i);
+    const iso = d.toISOString().split('T')[0];
+    const label = d.toLocaleDateString('en-IN', { weekday: 'short' });
+    days.push({ date: iso, label, payout: 0, sessions: 0, kwh: 0 });
+  }
+  const byDate = new Map(days.map((d) => [d.date, d]));
+  bookings.forEach((b) => {
+    if (b.status === 'cancelled' || b.status === 'pending') return;
+    const bucket = byDate.get(b.date);
+    if (bucket) {
+      bucket.payout += Math.max(0, Number(b.subtotal) - Number(b.discount || 0));
+      bucket.sessions += 1;
+      bucket.kwh = Math.round((bucket.kwh + Number(b.estimatedKwh || 0)) * 10) / 10;
+    }
+  });
+  return days;
 }
 
 const asyncHandler = (fn) => (req, res, next) =>
@@ -1010,7 +1047,10 @@ app.get(
       include: { review: { select: { id: true, rating: true, comment: true } } },
       orderBy: { createdAt: 'desc' },
     });
-    res.json({ bookings: rows.map(formatBooking), total: rows.length });
+    res.json({
+      bookings: rows.map((r) => maskPendingBookingForViewer(formatBooking(r), req.user.id)),
+      total: rows.length,
+    });
   })
 );
 
@@ -1089,6 +1129,8 @@ app.post(
         promoCode,
       });
 
+      const initialStatus = charger.instantBook ? 'confirmed' : 'pending';
+
       const booking = await tx.booking.create({
         data: {
           id: generateBookingId(),
@@ -1119,7 +1161,7 @@ app.post(
           transactionId: generateTxnId(),
           gatePin: charger.gatePin || generatePin(),
           accessInstructions: charger.accessInstructions,
-          status: 'confirmed',
+          status: initialStatus,
         },
       });
 
@@ -1129,15 +1171,17 @@ app.post(
     if (result.error) {
       return res.status(result.errorStatus).json({ error: result.error });
     }
-    const formattedBooking = formatBooking(result.booking);
-    // Send driver receipt & host reservation alert asynchronously
-    sendBookingConfirmationEmail(formattedBooking).catch(() => {});
+    const rawFormatted = formatBooking(result.booking);
+    // Only send gate-PIN confirmation email immediately when instant-booked
+    if (rawFormatted.status === 'confirmed') {
+      sendBookingConfirmationEmail(rawFormatted).catch(() => {});
+    }
     prisma.user
-      .findUnique({ where: { id: formattedBooking.hostId }, select: { email: true, name: true } })
+      .findUnique({ where: { id: rawFormatted.hostId }, select: { email: true, name: true } })
       .then((host) => {
         if (host?.email) {
           sendHostReservationEmail({
-            booking: formattedBooking,
+            booking: rawFormatted,
             hostEmail: host.email,
             hostName: host.name,
           }).catch(() => {});
@@ -1146,7 +1190,7 @@ app.post(
       .catch(() => {});
 
     res.status(201).json({
-      booking: formattedBooking,
+      booking: maskPendingBookingForViewer(rawFormatted, req.user.id),
       emailConfigured: Boolean(config.resendApiKey),
     });
   })
@@ -1190,6 +1234,58 @@ app.post(
   })
 );
 
+app.post(
+  '/api/bookings/:id/approve',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const existing = await prisma.booking.findUnique({ where: { id: req.params.id } });
+    if (!existing) {
+      return res.status(404).json({ error: 'Booking not found.' });
+    }
+    if (existing.hostId !== req.user.id) {
+      return res.status(403).json({ error: 'Only the host can approve this booking.' });
+    }
+    if (existing.status !== 'pending') {
+      return res.status(409).json({ error: `Cannot approve a booking with status "${existing.status}".` });
+    }
+
+    const updated = await prisma.booking.update({
+      where: { id: req.params.id },
+      data: { status: 'confirmed' },
+    });
+    const formatted = formatBooking(updated);
+    sendBookingConfirmationEmail(formatted).catch(() => {});
+    res.json({ booking: formatted });
+  })
+);
+
+app.post(
+  '/api/bookings/:id/complete',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const existing = await prisma.booking.findUnique({ where: { id: req.params.id } });
+    if (!existing) {
+      return res.status(404).json({ error: 'Booking not found.' });
+    }
+    if (existing.hostId !== req.user.id) {
+      return res.status(403).json({ error: 'Only the host can mark a session complete.' });
+    }
+    if (existing.status !== 'confirmed') {
+      return res
+        .status(409)
+        .json({ error: `Only confirmed bookings can be marked complete (current: "${existing.status}").` });
+    }
+
+    const updated = await prisma.booking.update({
+      where: { id: req.params.id },
+      data: { status: 'completed' },
+    });
+    const formatted = formatBooking(updated);
+    sendSessionCompletedEmail(formatted).catch(() => {});
+    res.json({ booking: formatted });
+  })
+);
+
 // ========================
 // HOST DASHBOARD
 // ========================
@@ -1209,27 +1305,51 @@ app.get(
 
     const myChargers = chargerRows.map(formatCharger);
     const myBookings = bookingRows.map(formatBooking);
-    const validBookings = myBookings.filter((b) => b.status !== 'cancelled');
+    const earnedBookings = myBookings.filter(
+      (b) => b.status === 'confirmed' || b.status === 'completed'
+    );
 
-    const grossEarnings = validBookings.reduce((sum, b) => sum + Math.max(0, b.subtotal - (b.discount || 0)), 0);
-    const totalKwh = Math.round(validBookings.reduce((sum, b) => sum + (b.estimatedKwh || 0), 0) * 10) / 10;
+    const grossEarnings = earnedBookings.reduce(
+      (sum, b) => sum + Math.max(0, b.subtotal - (b.discount || 0)),
+      0
+    );
+    const totalKwh =
+      Math.round(earnedBookings.reduce((sum, b) => sum + (b.estimatedKwh || 0), 0) * 10) / 10;
     const activeCount = myChargers.filter((c) => c.active !== false).length;
+    const pendingCount = myBookings.filter((b) => b.status === 'pending').length;
     const upcomingCount = myBookings.filter((b) => b.status === 'confirmed').length;
+    const completedSessions = myBookings.filter((b) => b.status === 'completed').length;
+    const cancelledCount = myBookings.filter((b) => b.status === 'cancelled').length;
     const rated = myChargers.filter((c) => c.reviewsCount > 0);
     const avgRating =
       rated.length > 0 ? Number((rated.reduce((s, c) => s + c.rating, 0) / rated.length).toFixed(2)) : 5.0;
+
+    const earningsChart = buildEarningsChart(myBookings);
+    const chargerBreakdown = myChargers.map((c) => {
+      const chgBookings = earnedBookings.filter((b) => b.chargerId === c.id);
+      return {
+        id: c.id,
+        title: c.title,
+        sessions: chgBookings.length,
+        payout: chgBookings.reduce((s, b) => s + Math.max(0, b.subtotal - (b.discount || 0)), 0),
+      };
+    });
 
     res.json({
       hostId: req.user.id,
       chargers: myChargers,
       bookings: myBookings,
+      earningsChart,
+      chargerBreakdown,
       stats: {
         grossEarnings,
         totalKwh,
         activeCount,
         totalListings: myChargers.length,
+        pendingCount,
         upcomingCount,
-        completedSessions: myBookings.filter((b) => b.status === 'completed').length,
+        completedSessions,
+        cancelledCount,
         avgRating,
       },
     });

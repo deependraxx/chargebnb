@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   PlusCircle,
   IndianRupee,
@@ -11,9 +11,15 @@ import {
   MapPin,
   BatteryCharging,
   RotateCcw,
+  CheckCircle2,
+  XCircle,
+  TrendingUp,
+  Clock,
 } from 'lucide-react';
 import ChargerVisual from './ChargerVisual.jsx';
 import { formatDateLabel, formatHour, formatINR, getConnectorColor } from '../utils/pricing.js';
+
+const BOOKING_FILTERS = ['all', 'pending', 'confirmed', 'completed', 'cancelled'];
 
 export default function HostDashboard({
   hostData,
@@ -22,15 +28,44 @@ export default function HostDashboard({
   onEditListing,
   onToggleActive,
   onDeleteListing,
+  onApproveBooking,
+  onCompleteBooking,
+  onCancelBooking,
   onResetDemo,
 }) {
-  const { chargers = [], bookings = [], stats = {} } = hostData || {};
+  const {
+    chargers = [],
+    bookings = [],
+    earningsChart = [],
+    chargerBreakdown = [],
+    stats = {},
+  } = hostData || {};
+
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [busyBookingId, setBusyBookingId] = useState(null);
+
+  const filteredBookings = useMemo(() => {
+    if (statusFilter === 'all') return bookings;
+    return bookings.filter((b) => b.status === statusFilter);
+  }, [bookings, statusFilter]);
+
+  const maxPayout = Math.max(100, ...earningsChart.map((d) => d.payout || 0));
+  const weekTotal = earningsChart.reduce((s, d) => s + (d.payout || 0), 0);
+
+  const runAction = async (bookingId, fn) => {
+    setBusyBookingId(bookingId);
+    try {
+      await fn(bookingId);
+    } finally {
+      setBusyBookingId(null);
+    }
+  };
 
   const kpis = [
     {
       label: 'Host Earnings (Gross)',
       value: formatINR(stats.grossEarnings || 0),
-      sub: 'From confirmed & past slots',
+      sub: `${formatINR(weekTotal)} in last 7 days`,
       icon: IndianRupee,
       color: 'bg-emerald-50 text-emerald-700',
     },
@@ -51,7 +86,7 @@ export default function HostDashboard({
     {
       label: 'Average Rating',
       value: (stats.avgRating || 5.0).toFixed(2),
-      sub: `${stats.upcomingCount || 0} upcoming bookings`,
+      sub: `${stats.pendingCount || 0} pending · ${stats.upcomingCount || 0} upcoming`,
       icon: Star,
       color: 'bg-amber-50 text-amber-700',
     },
@@ -69,7 +104,7 @@ export default function HostDashboard({
             Manage your chargers & earnings
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            List unused home EV charging hours, set your price, and accept nearby drivers.
+            Approve requests, complete charging sessions, and track your live 7-day payout chart.
           </p>
         </div>
 
@@ -91,6 +126,26 @@ export default function HostDashboard({
           </button>
         </div>
       </div>
+
+      {/* Pending approval alert */}
+      {stats.pendingCount > 0 && (
+        <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 text-sm font-bold text-amber-800">
+            <Clock className="w-5 h-5 text-amber-600 shrink-0" />
+            <span>
+              You have {stats.pendingCount} booking request{stats.pendingCount > 1 ? 's' : ''}{' '}
+              waiting for approval
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setStatusFilter('pending')}
+            className="px-3.5 py-1.5 rounded-full bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold"
+          >
+            Review pending
+          </button>
+        </div>
+      )}
 
       {/* KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -118,13 +173,91 @@ export default function HostDashboard({
         })}
       </div>
 
+      {/* Live 7-Day Earnings Chart + Charger Breakdown */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div className="lg:col-span-8 bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
+                <TrendingUp className="w-4 h-4 text-emerald-600" />
+                7-Day Host Payouts
+              </h2>
+              <p className="text-xs text-slate-500">Confirmed & completed reservations</p>
+            </div>
+            <div className="text-right">
+              <div className="text-lg font-extrabold text-emerald-700">{formatINR(weekTotal)}</div>
+              <div className="text-[11px] text-slate-400">last 7 days</div>
+            </div>
+          </div>
+
+          <div className="h-44 flex items-end gap-2 sm:gap-3 pt-4 border-t border-slate-100">
+            {earningsChart.map((day) => {
+              const heightPct = day.payout > 0 ? Math.max(10, Math.round((day.payout / maxPayout) * 100)) : 4;
+              return (
+                <div
+                  key={day.date}
+                  className="flex-1 flex flex-col items-center justify-end gap-1.5 h-full group"
+                  title={`${day.date}: ${formatINR(day.payout)} · ${day.sessions} session${day.sessions === 1 ? '' : 's'} · ${day.kwh} kWh`}
+                >
+                  <div className="text-[10px] font-bold text-slate-500 opacity-0 group-hover:opacity-100 transition-opacity tabular-nums">
+                    {day.payout > 0 ? formatINR(day.payout) : '₹0'}
+                  </div>
+                  <div className="w-full flex-1 flex items-end">
+                    <div
+                      style={{ height: `${heightPct}%` }}
+                      className={`w-full rounded-t-xl transition-all duration-300 ${
+                        day.payout > 0
+                          ? 'bg-gradient-to-t from-emerald-600 to-teal-400 group-hover:from-emerald-500 group-hover:to-teal-300 shadow-xs'
+                          : 'bg-slate-200'
+                      }`}
+                    />
+                  </div>
+                  <div className="text-[11px] font-semibold text-slate-500">{day.label}</div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="lg:col-span-4 bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 space-y-4">
+          <h2 className="text-sm font-extrabold text-slate-900">Earnings by Charger</h2>
+          {chargerBreakdown.length === 0 ? (
+            <p className="text-xs text-slate-400">Add a charger to start tracking payouts.</p>
+          ) : (
+            <div className="space-y-3">
+              {chargerBreakdown.map((item) => {
+                const maxChg = Math.max(1, ...chargerBreakdown.map((x) => x.payout));
+                const widthPct = item.payout > 0 ? Math.max(8, Math.round((item.payout / maxChg) * 100)) : 0;
+                return (
+                  <div key={item.id} className="space-y-1">
+                    <div className="flex items-center justify-between text-xs gap-2">
+                      <span className="font-semibold text-slate-700 truncate">{item.title}</span>
+                      <span className="font-extrabold text-slate-900 shrink-0">
+                        {formatINR(item.payout)}
+                      </span>
+                    </div>
+                    <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+                      <div
+                        style={{ width: `${widthPct}%` }}
+                        className="h-full rounded-full bg-emerald-500 transition-all duration-300"
+                      />
+                    </div>
+                    <div className="text-[11px] text-slate-400">
+                      {item.sessions} booking{item.sessions === 1 ? '' : 's'}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </section>
+
       {/* Listings */}
       <section className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-extrabold text-slate-900">
-            Your Charger Listings ({chargers.length})
-          </h2>
-        </div>
+        <h2 className="text-lg font-extrabold text-slate-900">
+          Your Charger Listings ({chargers.length})
+        </h2>
 
         {chargers.length === 0 ? (
           <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center space-y-3">
@@ -224,17 +357,36 @@ export default function HostDashboard({
         )}
       </section>
 
-      {/* Incoming Bookings Table */}
+      {/* Incoming Bookings Table with Actions */}
       <section className="space-y-3">
-        <h2 className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
-          <CalendarCheck className="w-5 h-5 text-emerald-600" />
-          Driver Reservations ({bookings.length})
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
+            <CalendarCheck className="w-5 h-5 text-emerald-600" />
+            Driver Reservations ({filteredBookings.length})
+          </h2>
+
+          <div className="flex items-center gap-1.5 overflow-x-auto">
+            {BOOKING_FILTERS.map((st) => (
+              <button
+                key={st}
+                type="button"
+                onClick={() => setStatusFilter(st)}
+                className={`px-3 py-1 rounded-full text-xs font-semibold capitalize border transition-all ${
+                  statusFilter === st
+                    ? 'bg-slate-900 text-white border-slate-900'
+                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                {st}
+              </button>
+            ))}
+          </div>
+        </div>
 
         <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
-          {bookings.length === 0 ? (
+          {filteredBookings.length === 0 ? (
             <div className="p-8 text-center text-sm text-slate-500">
-              No driver bookings on your chargers yet.
+              No {statusFilter === 'all' ? '' : statusFilter} reservations yet.
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -247,44 +399,100 @@ export default function HostDashboard({
                     <th className="py-3 px-4">Schedule</th>
                     <th className="py-3 px-4">Payout</th>
                     <th className="py-3 px-4">Status</th>
+                    <th className="py-3 px-4 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {bookings.map((b) => (
-                    <tr key={b.id} className="hover:bg-slate-50/70">
-                      <td className="py-3 px-4 font-bold text-slate-800 whitespace-nowrap">{b.id}</td>
-                      <td className="py-3 px-4">
-                        <div className="font-bold text-slate-900">{b.driverName}</div>
-                        <div className="text-slate-500">{b.vehicleModel}</div>
-                      </td>
-                      <td className="py-3 px-4">
-                        <div className="font-semibold text-slate-800">{b.chargerTitle}</div>
-                        <div className="text-slate-400">{b.connectorType}</div>
-                      </td>
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        <div className="font-semibold text-slate-800">{formatDateLabel(b.date)}</div>
-                        <div className="text-slate-500">
-                          {formatHour(b.startHour)} – {formatHour(b.startHour + b.durationHours)}
-                        </div>
-                      </td>
-                      <td className="py-3 px-4 font-extrabold text-emerald-700 whitespace-nowrap">
-                        {formatINR(Math.max(0, b.subtotal - (b.discount || 0)))}
-                      </td>
-                      <td className="py-3 px-4">
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                            b.status === 'confirmed'
-                              ? 'bg-emerald-50 text-emerald-700'
-                              : b.status === 'completed'
-                              ? 'bg-slate-100 text-slate-700'
-                              : 'bg-rose-50 text-rose-700'
-                          }`}
-                        >
-                          {b.status}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
+                  {filteredBookings.map((b) => {
+                    const isBusy = busyBookingId === b.id;
+                    return (
+                      <tr key={b.id} className="hover:bg-slate-50/70">
+                        <td className="py-3 px-4 font-bold text-slate-800 whitespace-nowrap">
+                          {b.id}
+                        </td>
+                        <td className="py-3 px-4">
+                          <div className="font-bold text-slate-900">{b.driverName}</div>
+                          <div className="text-slate-500">{b.vehicleModel}</div>
+                        </td>
+                        <td className="py-3 px-4">
+                          <div className="font-semibold text-slate-800">{b.chargerTitle}</div>
+                          <div className="text-slate-400">{b.connectorType}</div>
+                        </td>
+                        <td className="py-3 px-4 whitespace-nowrap">
+                          <div className="font-semibold text-slate-800">{formatDateLabel(b.date)}</div>
+                          <div className="text-slate-500">
+                            {formatHour(b.startHour)} – {formatHour(b.startHour + b.durationHours)}
+                          </div>
+                        </td>
+                        <td className="py-3 px-4 font-extrabold text-emerald-700 whitespace-nowrap">
+                          {formatINR(Math.max(0, b.subtotal - (b.discount || 0)))}
+                        </td>
+                        <td className="py-3 px-4">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                              b.status === 'pending'
+                                ? 'bg-amber-50 text-amber-700'
+                                : b.status === 'confirmed'
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : b.status === 'completed'
+                                ? 'bg-slate-100 text-slate-700'
+                                : 'bg-rose-50 text-rose-700'
+                            }`}
+                          >
+                            {b.status}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 whitespace-nowrap text-right">
+                          <div className="inline-flex items-center gap-1.5">
+                            {b.status === 'pending' && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => runAction(b.id, onApproveBooking)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold disabled:opacity-50"
+                                >
+                                  <CheckCircle2 className="w-3 h-3" /> Approve
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => runAction(b.id, onCancelBooking)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 text-[11px] font-bold disabled:opacity-50"
+                                >
+                                  <XCircle className="w-3 h-3" /> Decline
+                                </button>
+                              </>
+                            )}
+                            {b.status === 'confirmed' && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => runAction(b.id, onCompleteBooking)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-50 border border-sky-200 text-sky-700 hover:bg-sky-100 text-[11px] font-bold disabled:opacity-50"
+                                >
+                                  <CheckCircle2 className="w-3 h-3" /> Complete
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => runAction(b.id, onCancelBooking)}
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 text-[11px] font-bold disabled:opacity-50"
+                                  title="Cancel booking"
+                                >
+                                  <XCircle className="w-3 h-3" />
+                                </button>
+                              </>
+                            )}
+                            {(b.status === 'completed' || b.status === 'cancelled') && (
+                              <span className="text-[11px] text-slate-400">—</span>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

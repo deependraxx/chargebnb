@@ -10,6 +10,24 @@ jobs:
   build-and-test:
     runs-on: ubuntu-latest
 
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: chargebnb
+          POSTGRES_PASSWORD: chargebnb_ci_password
+          POSTGRES_DB: chargebnb_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DATABASE_URL: postgresql://chargebnb:chargebnb_ci_password@localhost:5432/chargebnb_test?schema=public
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -27,8 +45,6 @@ jobs:
 
       - name: Validate Prisma schema & push test DB
         working-directory: server
-        env:
-          DATABASE_URL: file:./test.db
         run: |
           npx prisma validate
           npx prisma generate
@@ -38,7 +54,6 @@ jobs:
       - name: Run API smoke & security tests
         working-directory: server
         env:
-          DATABASE_URL: file:./test.db
           NODE_ENV: test
           ALLOW_DEMO_RESET: "true"
           PORT: "3099"

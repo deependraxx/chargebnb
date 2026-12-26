@@ -13,6 +13,7 @@ import HostListingModal from './components/HostListingModal.jsx';
 import AuthModal from './components/AuthModal.jsx';
 import ProfileModal from './components/ProfileModal.jsx';
 import { api } from './api.js';
+import { requestBrowserLocation } from './utils/geo.js';
 
 const DEFAULT_FILTERS = {
   q: '',
@@ -21,6 +22,7 @@ const DEFAULT_FILTERS = {
   maxPrice: 400,
   instantBook: false,
   availableNow: false,
+  radiusKm: 0,
   sort: 'recommended',
 };
 
@@ -28,6 +30,8 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('explore');
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [viewMode, setViewMode] = useState('list');
+  const [userLocation, setUserLocation] = useState(null);
+  const [locating, setLocating] = useState(false);
 
   const [currentUser, setCurrentUser] = useState(null);
   const [authReady, setAuthReady] = useState(false);
@@ -59,7 +63,7 @@ export default function App() {
   }, []);
 
   const fetchChargers = useCallback(
-    async (currentFilters) => {
+    async (currentFilters, currentLocation) => {
       setLoadingChargers(true);
       try {
         const res = await api.getChargers({
@@ -70,6 +74,9 @@ export default function App() {
           instantBook: currentFilters.instantBook ? 'true' : '',
           availableNow: currentFilters.availableNow ? 'true' : '',
           sort: currentFilters.sort,
+          userLat: currentLocation?.lat ?? '',
+          userLng: currentLocation?.lng ?? '',
+          radiusKm: currentLocation && currentFilters.radiusKm > 0 ? currentFilters.radiusKm : '',
         });
         setChargers(res.chargers || []);
       } catch (err) {
@@ -120,9 +127,38 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const timer = setTimeout(() => fetchChargers(filters), 140);
+    const timer = setTimeout(() => fetchChargers(filters, userLocation), 140);
     return () => clearTimeout(timer);
-  }, [filters, fetchChargers]);
+  }, [filters, userLocation, fetchChargers]);
+
+  const handleLocateUser = async () => {
+    setLocating(true);
+    try {
+      const coords = await requestBrowserLocation();
+      setUserLocation(coords);
+      setFilters((prev) => ({
+        ...prev,
+        sort: 'distance',
+      }));
+      showToast(
+        `Live location active (±${coords.accuracy}m) — sorted by nearest chargers!`
+      );
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      setLocating(false);
+    }
+  };
+
+  const handleClearLocation = () => {
+    setUserLocation(null);
+    setFilters((prev) => ({
+      ...prev,
+      radiusKm: 0,
+      sort: prev.sort === 'distance' ? 'recommended' : prev.sort,
+    }));
+    showToast('Live location turned off.');
+  };
 
   useEffect(() => {
     if (currentUser) {
@@ -150,7 +186,7 @@ export default function App() {
         ? `Welcome to ChargeBnB, ${user.name.split(' ')[0]}!`
         : `Signed in as ${user.name}`
     );
-    await Promise.all([fetchChargers(filters), fetchPrivateData()]);
+    await Promise.all([fetchChargers(filters, userLocation), fetchPrivateData()]);
 
     if (pendingAction) {
       const run = pendingAction;
@@ -174,7 +210,7 @@ export default function App() {
     if (activeTab !== 'explore') {
       setActiveTab('explore');
     }
-    await fetchChargers(filters);
+    await fetchChargers(filters, userLocation);
     showToast('You have been logged out.');
   };
 
@@ -233,7 +269,7 @@ export default function App() {
     try {
       await api.createReview(chargerId, payload);
       showToast('Thanks! Your verified review has been posted.');
-      await Promise.all([fetchChargers(filters), fetchPrivateData()]);
+      await Promise.all([fetchChargers(filters, userLocation), fetchPrivateData()]);
     } catch (err) {
       showToast(err.message || 'Could not submit review', 'error');
       throw err;
@@ -253,14 +289,14 @@ export default function App() {
     }
     setShowHostModal(false);
     setEditingCharger(null);
-    await Promise.all([fetchChargers(filters), fetchPrivateData()]);
+    await Promise.all([fetchChargers(filters, userLocation), fetchPrivateData()]);
   };
 
   const handleToggleActive = async (charger) => {
     try {
       await api.updateCharger(charger.id, { active: !charger.active });
       showToast(charger.active ? 'Listing paused.' : 'Listing is now live!');
-      await Promise.all([fetchChargers(filters), fetchPrivateData()]);
+      await Promise.all([fetchChargers(filters, userLocation), fetchPrivateData()]);
     } catch (err) {
       showToast(err.message, 'error');
     }
@@ -270,7 +306,7 @@ export default function App() {
     try {
       await api.deleteCharger(charger.id);
       showToast(`Deleted "${charger.title}".`);
-      await Promise.all([fetchChargers(filters), fetchPrivateData()]);
+      await Promise.all([fetchChargers(filters, userLocation), fetchPrivateData()]);
     } catch (err) {
       showToast(err.message, 'error');
     }
@@ -282,7 +318,8 @@ export default function App() {
       setCurrentUser(null);
       setActiveTab('explore');
       setFilters(DEFAULT_FILTERS);
-      await fetchChargers(DEFAULT_FILTERS);
+      setUserLocation(null);
+      await fetchChargers(DEFAULT_FILTERS, null);
       showToast('Demo data reset. Log back in with a demo account anytime.');
     } catch (err) {
       showToast(err.message, 'error');
@@ -324,6 +361,10 @@ export default function App() {
               totalResults={chargers.length}
               viewMode={viewMode}
               onChangeViewMode={setViewMode}
+              userLocation={userLocation}
+              locating={locating}
+              onLocateUser={handleLocateUser}
+              onClearLocation={handleClearLocation}
             />
 
             <div className="flex-1 max-w-[1440px] w-full mx-auto grid grid-cols-1 lg:grid-cols-12">
@@ -384,6 +425,9 @@ export default function App() {
                     activeChargerId={activeChargerId}
                     onHoverCharger={setActiveChargerId}
                     onSelectCharger={(c) => setSelectedCharger(c)}
+                    userLocation={userLocation}
+                    locating={locating}
+                    onLocateUser={handleLocateUser}
                   />
                 </div>
               </aside>

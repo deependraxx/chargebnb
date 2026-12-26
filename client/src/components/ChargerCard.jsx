@@ -2,6 +2,7 @@ import React from 'react';
 import { Star, Zap, MapPin, ShieldCheck } from 'lucide-react';
 import ChargerVisual from './ChargerVisual.jsx';
 import { formatINR, getConnectorColor } from '../utils/pricing.js';
+import { formatDistance } from '../utils/geo.js';
 
 export default function ChargerCard({ charger, isActive, onHover, onLeave, onSelect }) {
   return (
@@ -55,12 +56,18 @@ export default function ChargerCard({ charger, isActive, onHover, onLeave, onSel
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <div className="flex items-center gap-1 text-xs font-medium text-slate-500 truncate">
-              <MapPin className="w-3 h-3 shrink-0 text-emerald-600" />
+              <MapPin
+                className={`w-3 h-3 shrink-0 ${
+                  charger.distanceIsLive ? 'text-blue-600' : 'text-emerald-600'
+                }`}
+              />
               <span className="truncate">{charger.neighborhood}</span>
-              {charger.distanceKm && (
+              {charger.distanceKm !== undefined && charger.distanceKm !== null && (
                 <>
                   <span>·</span>
-                  <span>{charger.distanceKm} km</span>
+                  <span className={charger.distanceIsLive ? 'text-blue-700 font-semibold' : ''}>
+                    {formatDistance(charger.distanceKm)}
+                  </span>
                 </>
               )}
             </div>

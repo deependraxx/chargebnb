@@ -149,6 +149,18 @@ function computePricing({ pricePerHour, durationHours, powerKw, promoCode }) {
   };
 }
 
+function haversineKm(lat1, lng1, lat2, lng2) {
+  const R = 6371;
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return Math.round(R * c * 10) / 10;
+}
+
 function hasOverlap(existingBooking, { date, startHour, durationHours }) {
   if (existingBooking.status === 'cancelled') return false;
   if (existingBooking.date !== date) return false;
@@ -380,6 +392,9 @@ app.get(
       availableNow = '',
       includeInactive = 'false',
       sort = 'recommended',
+      userLat = '',
+      userLng = '',
+      radiusKm = '',
     } = req.query;
 
     const where = {};
@@ -407,6 +422,29 @@ app.get(
     const rows = await prisma.charger.findMany({ where });
     let list = rows.map(formatCharger);
 
+    // Live great-circle distance calculation when user coordinates are provided
+    const parsedLat = userLat !== '' ? Number(userLat) : NaN;
+    const parsedLng = userLng !== '' ? Number(userLng) : NaN;
+    const hasUserCoords =
+      Number.isFinite(parsedLat) &&
+      Number.isFinite(parsedLng) &&
+      parsedLat >= -90 &&
+      parsedLat <= 90 &&
+      parsedLng >= -180 &&
+      parsedLng <= 180;
+
+    if (hasUserCoords) {
+      list = list.map((c) => ({
+        ...c,
+        distanceKm: haversineKm(parsedLat, parsedLng, c.lat, c.lng),
+        distanceIsLive: true,
+      }));
+      const rad = Number(radiusKm);
+      if (Number.isFinite(rad) && rad > 0) {
+        list = list.filter((c) => c.distanceKm <= rad);
+      }
+    }
+
     const query = String(q).trim().toLowerCase();
     if (query) {
       list = list.filter(
@@ -433,7 +471,7 @@ app.get(
         list.sort((a, b) => b.rating - a.rating);
         break;
       case 'distance':
-        list.sort((a, b) => (a.distanceKm || 99) - (b.distanceKm || 99));
+        list.sort((a, b) => (a.distanceKm ?? 99) - (b.distanceKm ?? 99));
         break;
       default:
         list.sort((a, b) => {

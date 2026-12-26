@@ -74,6 +74,49 @@
   width: 248px !important;
 }
 
+/* Live user location pulsing marker */
+.chargebnb-user-dot-wrap {
+  background: transparent !important;
+  border: none !important;
+}
+
+.chargebnb-user-dot {
+  position: relative;
+  width: 16px;
+  height: 16px;
+  transform: translate(-50%, -50%);
+}
+
+.chargebnb-user-dot::before {
+  content: '';
+  position: absolute;
+  inset: -8px;
+  border-radius: 9999px;
+  background: rgba(37, 99, 235, 0.25);
+  animation: chargebnb-pulse 2s ease-out infinite;
+}
+
+.chargebnb-user-dot::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: #2563eb;
+  border: 3px solid #ffffff;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.5);
+}
+
+@keyframes chargebnb-pulse {
+  0% {
+    transform: scale(0.75);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+
 /* Subtle scrollbar */
 .custom-scroll::-webkit-scrollbar {
   width: 6px;

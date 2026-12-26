@@ -10,6 +10,7 @@ import {
   Clock,
   ReceiptText,
   Copy,
+  Navigation,
 } from 'lucide-react';
 import { formatDateLabel, formatHour, formatINR } from '../utils/pricing.js';
 
@@ -196,10 +197,23 @@ export default function ReceiptModal({ booking, onClose, onCopyPin }) {
           </div>
 
           <div className="no-print flex items-center justify-end gap-2 pt-2">
+            {!isCancelled && booking.address && (
+              <a
+                href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(
+                  booking.address
+                )}&travelmode=driving`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 text-sm font-bold transition-colors"
+              >
+                <Navigation className="w-4 h-4" />
+                Directions
+              </a>
+            )}
             <button
               type="button"
               onClick={onClose}
-              className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold transition-colors"
+              className="flex-1 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold transition-colors"
             >
               Done
             </button>

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import L from 'leaflet';
-import { Crosshair, Zap } from 'lucide-react';
+import { Crosshair, Zap, LocateFixed, Loader2 } from 'lucide-react';
 import { formatINR } from '../utils/pricing.js';
 
 const BENGALURU_CENTER = [12.953, 77.641];
@@ -10,6 +10,9 @@ export default function MapView({
   activeChargerId,
   onSelectCharger,
   onHoverCharger,
+  userLocation = null,
+  locating = false,
+  onLocateUser = null,
   pickMode = false,
   pickedCoords = null,
   onPickCoords = null,
@@ -17,6 +20,7 @@ export default function MapView({
   const mapContainerRef = useRef(null);
   const mapRef = useRef(null);
   const markersLayerRef = useRef(null);
+  const userLayerRef = useRef(null);
   const pickMarkerRef = useRef(null);
 
   // Initialize Leaflet map once
@@ -34,7 +38,6 @@ export default function MapView({
 
     L.control.zoom({ position: 'bottomright' }).addTo(map);
 
-    // Clean light map tiles (CARTO Voyager) with OpenStreetMap fallback styling
     L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
       attribution: '&copy; OpenStreetMap &copy; CARTO',
       maxZoom: 19,
@@ -42,6 +45,7 @@ export default function MapView({
     }).addTo(map);
 
     markersLayerRef.current = L.layerGroup().addTo(map);
+    userLayerRef.current = L.layerGroup().addTo(map);
     mapRef.current = map;
 
     if (pickMode && onPickCoords) {
@@ -53,7 +57,6 @@ export default function MapView({
       });
     }
 
-    // Ensure crisp layout after modal/tab reveal
     setTimeout(() => {
       map.invalidateSize();
     }, 120);
@@ -64,6 +67,53 @@ export default function MapView({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Render live user GPS marker + accuracy circle
+  useEffect(() => {
+    const map = mapRef.current;
+    const layer = userLayerRef.current;
+    if (!map || !layer) return;
+
+    layer.clearLayers();
+    if (!userLocation?.lat || !userLocation?.lng) return;
+
+    if (userLocation.accuracy && userLocation.accuracy < 5000) {
+      L.circle([userLocation.lat, userLocation.lng], {
+        radius: Math.max(40, userLocation.accuracy),
+        color: '#2563eb',
+        weight: 1,
+        opacity: 0.35,
+        fillColor: '#3b82f6',
+        fillOpacity: 0.1,
+        interactive: false,
+      }).addTo(layer);
+    }
+
+    const userIcon = L.divIcon({
+      className: 'chargebnb-user-dot-wrap',
+      html: '<div class="chargebnb-user-dot"></div>',
+      iconSize: [0, 0],
+      iconAnchor: [0, 0],
+    });
+
+    L.marker([userLocation.lat, userLocation.lng], {
+      icon: userIcon,
+      zIndexOffset: 1500,
+    })
+      .bindTooltip(
+        `<div style="font-size:11px;font-weight:700;color:#1d4ed8;">Your live location${
+          userLocation.accuracy ? ` (±${userLocation.accuracy}m)` : ''
+        }</div>`,
+        { direction: 'top', offset: [0, -14] }
+      )
+      .addTo(layer);
+
+    if (!pickMode) {
+      map.flyTo([userLocation.lat, userLocation.lng], Math.max(map.getZoom(), 13), {
+        duration: 0.7,
+      });
+    }
+  }, [userLocation, pickMode]);
 
   // Render charger price markers
   useEffect(() => {
@@ -95,9 +145,10 @@ export default function MapView({
         onSelectCharger?.(charger);
       });
 
+      const distLabel = charger.distanceIsLive ? ` · ${charger.distanceKm} km away` : '';
       marker.bindTooltip(
         `<div style="font-size:12px;line-height:1.3;padding:2px 4px;">
-          <div style="font-weight:700;color:#0f172a;">${charger.neighborhood}</div>
+          <div style="font-weight:700;color:#0f172a;">${charger.neighborhood}${distLabel}</div>
           <div style="color:#059669;font-weight:600;">${charger.connectorType} · ${charger.powerKw} kW</div>
         </div>`,
         { direction: 'top', offset: [0, -18], opacity: 0.96 }
@@ -107,11 +158,11 @@ export default function MapView({
     });
   }, [chargers, activeChargerId, onSelectCharger, onHoverCharger, pickMode]);
 
-  // Fit bounds when charger count changes (not on every hover)
+  // Fit bounds when charger count changes (skip when user location zoomed in)
   const chargersKey = chargers.map((c) => c.id).join(',');
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || pickMode || chargers.length === 0) return;
+    if (!map || pickMode || chargers.length === 0 || userLocation) return;
 
     const bounds = L.latLngBounds(chargers.map((c) => [c.lat, c.lng]));
     map.fitBounds(bounds, { padding: [48, 48], maxZoom: 13 });
@@ -125,6 +176,7 @@ export default function MapView({
 
     if (pickMarkerRef.current) {
       pickMarkerRef.current.setLatLng([pickedCoords.lat, pickedCoords.lng]);
+      map.panTo([pickedCoords.lat, pickedCoords.lng], { animate: true });
     } else {
       const icon = L.divIcon({
         className: 'chargebnb-pin-wrapper',
@@ -153,9 +205,12 @@ export default function MapView({
       map.setView([pickedCoords.lat, pickedCoords.lng], 14);
       return;
     }
-    if (chargers.length > 0) {
-      const bounds = L.latLngBounds(chargers.map((c) => [c.lat, c.lng]));
-      map.fitBounds(bounds, { padding: [48, 48], maxZoom: 13 });
+    const points = chargers.map((c) => [c.lat, c.lng]);
+    if (userLocation?.lat && userLocation?.lng) {
+      points.push([userLocation.lat, userLocation.lng]);
+    }
+    if (points.length > 0) {
+      map.fitBounds(L.latLngBounds(points), { padding: [48, 48], maxZoom: 14 });
     } else {
       map.setView(BENGALURU_CENTER, 12);
     }
@@ -172,6 +227,12 @@ export default function MapView({
             <Zap className="w-3.5 h-3.5 text-emerald-600 fill-emerald-600" />
             <span>{chargers.length} chargers on map</span>
           </div>
+          {userLocation && (
+            <div className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-blue-600 text-white shadow-md text-[11px] font-bold">
+              <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+              Live GPS
+            </div>
+          )}
         </div>
       ) : (
         <div className="absolute top-3 left-3 z-[400] px-3 py-1.5 rounded-full bg-slate-900/90 text-white text-xs font-medium shadow">
@@ -190,22 +251,46 @@ export default function MapView({
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-600" />
             Selected
           </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-slate-200 ring-1 ring-slate-400" />
-            Busy now
-          </span>
+          {userLocation && (
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-blue-600" />
+              You
+            </span>
+          )}
         </div>
       )}
 
-      {/* Recenter button */}
-      <button
-        type="button"
-        onClick={handleRecenter}
-        title="Fit all chargers"
-        className="absolute top-3 right-3 z-[400] p-2 rounded-full bg-white/95 hover:bg-white shadow-md border border-slate-200/80 text-slate-700 transition-colors"
-      >
-        <Crosshair className="w-4 h-4" />
-      </button>
+      {/* Top-right map action buttons */}
+      <div className="absolute top-3 right-3 z-[400] flex flex-col gap-2">
+        <button
+          type="button"
+          onClick={handleRecenter}
+          title="Fit all chargers"
+          className="p-2 rounded-full bg-white/95 hover:bg-white shadow-md border border-slate-200/80 text-slate-700 transition-colors"
+        >
+          <Crosshair className="w-4 h-4" />
+        </button>
+
+        {!pickMode && onLocateUser && (
+          <button
+            type="button"
+            onClick={onLocateUser}
+            disabled={locating}
+            title={userLocation ? 'Refresh live location' : 'Center on my location'}
+            className={`p-2 rounded-full shadow-md border transition-colors ${
+              userLocation
+                ? 'bg-blue-600 text-white border-blue-600 hover:bg-blue-700'
+                : 'bg-white/95 hover:bg-white text-slate-700 border-slate-200/80'
+            }`}
+          >
+            {locating ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <LocateFixed className="w-4 h-4" />
+            )}
+          </button>
+        )}
+      </div>
     </div>
   );
 }

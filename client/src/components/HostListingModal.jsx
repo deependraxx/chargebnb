@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { X, Zap, MapPin, Check, Loader2 } from 'lucide-react';
+import { X, Zap, MapPin, Check, Loader2, LocateFixed } from 'lucide-react';
 import MapView from './MapView.jsx';
 import { AMENITY_OPTIONS, formatINR } from '../utils/pricing.js';
+import { requestBrowserLocation } from '../utils/geo.js';
 
 const PARKING_TYPES = [
   'Covered Driveway',
@@ -55,7 +56,21 @@ export default function HostListingModal({ existingCharger = null, onClose, onSa
   });
 
   const [saving, setSaving] = useState(false);
+  const [locating, setLocating] = useState(false);
   const [error, setError] = useState('');
+
+  const handleUseMyLocation = async () => {
+    setError('');
+    setLocating(true);
+    try {
+      const coords = await requestBrowserLocation();
+      update({ lat: coords.lat, lng: coords.lng });
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLocating(false);
+    }
+  };
 
   const update = (patch) => setForm((prev) => ({ ...prev, ...patch }));
 
@@ -317,9 +332,24 @@ export default function HostListingModal({ existingCharger = null, onClose, onSa
             {/* Right column: Map pin picker + Hours + Toggles */}
             <div className="lg:col-span-5 space-y-4">
               <div>
-                <label className="text-xs font-bold text-slate-700 flex items-center gap-1 mb-1.5">
-                  <MapPin className="w-3.5 h-3.5 text-emerald-600" /> Pin Charger Location on Map
-                </label>
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <label className="text-xs font-bold text-slate-700 flex items-center gap-1">
+                    <MapPin className="w-3.5 h-3.5 text-emerald-600" /> Pin Charger Location on Map
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handleUseMyLocation}
+                    disabled={locating}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 text-[11px] font-bold transition-colors"
+                  >
+                    {locating ? (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <LocateFixed className="w-3 h-3" />
+                    )}
+                    {locating ? 'Locating…' : 'Use my location'}
+                  </button>
+                </div>
                 <div className="h-64 rounded-2xl overflow-hidden border border-slate-200 shadow-inner">
                   <MapView
                     chargers={[]}

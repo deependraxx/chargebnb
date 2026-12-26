@@ -1,0 +1,115 @@
+@import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+
+@layer base {
+  body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background-color: #f8fafc;
+    color: #0f172a;
+  }
+
+  button,
+  [role="button"] {
+    cursor: pointer;
+  }
+}
+
+/* Custom Leaflet price pins */
+.chargebnb-pin-wrapper {
+  background: transparent !important;
+  border: none !important;
+}
+
+.chargebnb-pin {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border-radius: 9999px;
+  background: #ffffff;
+  color: #0f172a;
+  font-weight: 700;
+  font-size: 12px;
+  line-height: 1;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.16), 0 0 0 1px rgba(15, 23, 42, 0.08);
+  transition: transform 0.15s ease, background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+}
+
+.chargebnb-pin:hover,
+.chargebnb-pin.active {
+  background: #059669;
+  color: #ffffff;
+  transform: translate(-50%, -50%) scale(1.12);
+  box-shadow: 0 8px 20px rgba(5, 150, 105, 0.35), 0 0 0 2px #ffffff;
+  z-index: 999 !important;
+}
+
+.chargebnb-pin.unavailable {
+  background: #f1f5f9;
+  color: #64748b;
+}
+
+.chargebnb-pin.unavailable:hover,
+.chargebnb-pin.unavailable.active {
+  background: #334155;
+  color: #ffffff;
+}
+
+.leaflet-container {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  background: #e9f1ee;
+}
+
+.leaflet-popup-content-wrapper {
+  border-radius: 16px;
+  padding: 0;
+  overflow: hidden;
+  box-shadow: 0 16px 36px rgba(15, 23, 42, 0.18);
+}
+
+.leaflet-popup-content {
+  margin: 0 !important;
+  width: 248px !important;
+}
+
+/* Subtle scrollbar */
+.custom-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.custom-scroll::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+
+.custom-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* Print receipt support */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  #printable-receipt,
+  #printable-receipt * {
+    visibility: visible;
+  }
+  #printable-receipt {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    max-width: none !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+    background: white !important;
+    padding: 32px !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+}

@@ -1,0 +1,130 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+// Local dev uses SQLite (zero setup). For production PostgreSQL:
+// change provider to "postgresql" and update DATABASE_URL in .env.
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String    @id @default(cuid())
+  name         String
+  email        String    @unique
+  passwordSalt String
+  passwordHash String
+  role         String    @default("both") // "driver" | "host" | "both"
+  phone        String    @default("")
+  vehicleModel String    @default("")
+  memberSince  String    @default("2026")
+  superhost    Boolean   @default(false)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  sessions       Session[]
+  chargers       Charger[] @relation("HostChargers")
+  driverBookings Booking[] @relation("DriverBookings")
+  hostBookings   Booking[] @relation("HostBookings")
+}
+
+model Session {
+  token     String   @id
+  userId    String
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Charger {
+  id                 String   @id
+  hostId             String
+  hostName           String
+  hostSince          String   @default("2026")
+  hostResponseTime   String   @default("~5 mins")
+  hostSuperhost      Boolean  @default(false)
+  title              String
+  neighborhood       String
+  city               String   @default("Bengaluru")
+  address            String
+  lat                Float
+  lng                Float
+  connectorType      String
+  powerKw            Float
+  chargerBrand       String
+  pricePerHour       Int
+  rating             Float    @default(5.0)
+  reviewsCount       Int      @default(0)
+  distanceKm         Float    @default(2.5)
+  parkingType        String   @default("Covered Driveway")
+  instantBook        Boolean  @default(true)
+  availableNow       Boolean  @default(true)
+  active             Boolean  @default(true)
+  openHour           Int      @default(6)
+  closeHour          Int      @default(23)
+  amenitiesJson      String   @default("[]")
+  vehicleSize        String   @default("SUV / Sedan")
+  cableIncluded      Boolean  @default(true)
+  accessInstructions String
+  gatePin            String
+  description        String
+  visualTheme        String   @default("emerald")
+  sceneType          String   @default("solar")
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  host     User      @relation("HostChargers", fields: [hostId], references: [id], onDelete: Cascade)
+  bookings Booking[]
+
+  @@index([hostId])
+  @@index([connectorType])
+  @@index([active])
+  @@index([city])
+}
+
+model Booking {
+  id                 String    @id
+  chargerId          String
+  chargerTitle       String
+  neighborhood       String
+  address            String
+  hostId             String
+  hostName           String
+  driverId           String
+  driverName         String
+  driverEmail        String
+  vehicleModel       String
+  connectorType      String
+  powerKw            Float
+  date               String
+  startHour          Int
+  durationHours      Int
+  estimatedKwh       Float
+  pricePerHour       Int
+  subtotal           Int
+  discount           Int       @default(0)
+  promoCode          String?
+  serviceFee         Int
+  gst                Int
+  total              Int
+  paymentMethod      String
+  transactionId      String
+  gatePin            String
+  accessInstructions String
+  status             String    @default("confirmed") // "confirmed" | "completed" | "cancelled"
+  createdAt          DateTime  @default(now())
+  cancelledAt        DateTime?
+
+  charger Charger @relation(fields: [chargerId], references: [id], onDelete: Cascade)
+  host    User    @relation("HostBookings", fields: [hostId], references: [id], onDelete: Cascade)
+  driver  User    @relation("DriverBookings", fields: [driverId], references: [id], onDelete: Cascade)
+
+  @@index([chargerId, date, status])
+  @@index([driverId])
+  @@index([hostId])
+}

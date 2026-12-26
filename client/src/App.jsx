@@ -1,0 +1,479 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { CheckCircle2, AlertCircle, Zap } from 'lucide-react';
+import Navbar from './components/Navbar.jsx';
+import SearchFilterBar from './components/SearchFilterBar.jsx';
+import ChargerCard from './components/ChargerCard.jsx';
+import MapView from './components/MapView.jsx';
+import ChargerDetailModal from './components/ChargerDetailModal.jsx';
+import CheckoutModal from './components/CheckoutModal.jsx';
+import ReceiptModal from './components/ReceiptModal.jsx';
+import BookingsView from './components/BookingsView.jsx';
+import HostDashboard from './components/HostDashboard.jsx';
+import HostListingModal from './components/HostListingModal.jsx';
+import AuthModal from './components/AuthModal.jsx';
+import ProfileModal from './components/ProfileModal.jsx';
+import { api } from './api.js';
+
+const DEFAULT_FILTERS = {
+  q: '',
+  connector: 'All',
+  minPower: 0,
+  maxPrice: 400,
+  instantBook: false,
+  availableNow: false,
+  sort: 'recommended',
+};
+
+export default function App() {
+  const [activeTab, setActiveTab] = useState('explore');
+  const [filters, setFilters] = useState(DEFAULT_FILTERS);
+  const [viewMode, setViewMode] = useState('list');
+
+  const [currentUser, setCurrentUser] = useState(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [authModal, setAuthModal] = useState(null); // { mode, reason }
+  const [pendingAction, setPendingAction] = useState(null);
+  const [showProfileModal, setShowProfileModal] = useState(false);
+
+  const [chargers, setChargers] = useState([]);
+  const [loadingChargers, setLoadingChargers] = useState(true);
+  const [bookings, setBookings] = useState([]);
+  const [hostData, setHostData] = useState({ chargers: [], bookings: [], stats: {} });
+
+  const [activeChargerId, setActiveChargerId] = useState(null);
+  const [selectedCharger, setSelectedCharger] = useState(null);
+  const [bookingDraft, setBookingDraft] = useState(null);
+  const [activeReceipt, setActiveReceipt] = useState(null);
+
+  const [showHostModal, setShowHostModal] = useState(false);
+  const [editingCharger, setEditingCharger] = useState(null);
+
+  const [toast, setToast] = useState(null);
+
+  const showToast = useCallback((message, type = 'success') => {
+    setToast({ message, type });
+    setTimeout(() => {
+      setToast((prev) => (prev?.message === message ? null : prev));
+    }, 3400);
+  }, []);
+
+  const fetchChargers = useCallback(
+    async (currentFilters) => {
+      setLoadingChargers(true);
+      try {
+        const res = await api.getChargers({
+          q: currentFilters.q,
+          connector: currentFilters.connector,
+          minPower: currentFilters.minPower,
+          maxPrice: currentFilters.maxPrice,
+          instantBook: currentFilters.instantBook ? 'true' : '',
+          availableNow: currentFilters.availableNow ? 'true' : '',
+          sort: currentFilters.sort,
+        });
+        setChargers(res.chargers || []);
+      } catch (err) {
+        console.error(err);
+        showToast('Could not load chargers from API. Is the server running?', 'error');
+      } finally {
+        setLoadingChargers(false);
+      }
+    },
+    [showToast]
+  );
+
+  const fetchPrivateData = useCallback(async () => {
+    try {
+      const [bookingsRes, hostRes] = await Promise.all([
+        api.getBookings('driver'),
+        api.getHostSummary(),
+      ]);
+      setBookings(bookingsRes.bookings || []);
+      setHostData(hostRes);
+    } catch (err) {
+      if (err.status === 401) {
+        setCurrentUser(null);
+        setBookings([]);
+        setHostData({ chargers: [], bookings: [], stats: {} });
+      }
+    }
+  }, []);
+
+  // Restore session cookie on page load
+  useEffect(() => {
+    api
+      .getMe()
+      .then((res) => {
+        setCurrentUser(res.user);
+      })
+      .catch(() => {
+        setCurrentUser(null);
+      })
+      .finally(() => {
+        setAuthReady(true);
+      });
+  }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(() => fetchChargers(filters), 140);
+    return () => clearTimeout(timer);
+  }, [filters, fetchChargers]);
+
+  useEffect(() => {
+    if (currentUser) {
+      fetchPrivateData();
+    } else {
+      setBookings([]);
+      setHostData({ chargers: [], bookings: [], stats: {} });
+    }
+  }, [currentUser, fetchPrivateData]);
+
+  const requireLogin = (reason, action) => {
+    if (currentUser) {
+      action();
+      return;
+    }
+    setPendingAction(() => action);
+    setAuthModal({ mode: 'login', reason });
+  };
+
+  const handleAuthSuccess = async (user, mode) => {
+    setCurrentUser(user);
+    setAuthModal(null);
+    showToast(
+      mode === 'signup'
+        ? `Welcome to ChargeBnB, ${user.name.split(' ')[0]}!`
+        : `Signed in as ${user.name}`
+    );
+    await Promise.all([fetchChargers(filters), fetchPrivateData()]);
+
+    if (pendingAction) {
+      const run = pendingAction;
+      setPendingAction(null);
+      run();
+    }
+  };
+
+  const handleLogout = async () => {
+    try {
+      await api.logout();
+    } catch {
+      // Clear local state regardless
+    }
+    setCurrentUser(null);
+    setShowProfileModal(false);
+    setShowHostModal(false);
+    setEditingCharger(null);
+    setBookingDraft(null);
+    setActiveReceipt(null);
+    if (activeTab !== 'explore') {
+      setActiveTab('explore');
+    }
+    await fetchChargers(filters);
+    showToast('You have been logged out.');
+  };
+
+  const handleTabChange = (tab) => {
+    if (tab === 'bookings') {
+      requireLogin('Log in to view your upcoming bookings, gate PINs, and receipts.', () =>
+        setActiveTab('bookings')
+      );
+      return;
+    }
+    if (tab === 'host') {
+      requireLogin('Log in to manage your charger listings and view host earnings.', () =>
+        setActiveTab('host')
+      );
+      return;
+    }
+    setActiveTab(tab);
+  };
+
+  const handleOpenNewListing = () => {
+    requireLogin('Log in or create an account to list your home EV charger.', () => {
+      setEditingCharger(null);
+      setShowHostModal(true);
+    });
+  };
+
+  const handleProceedToCheckout = (draft) => {
+    requireLogin('Log in to reserve this charging slot and unlock the gate PIN.', () => {
+      setBookingDraft(draft);
+    });
+  };
+
+  const handleFilterChange = (patch) => {
+    setFilters((prev) => ({ ...prev, ...patch }));
+  };
+
+  const handleBookingSuccess = async (booking) => {
+    setBookingDraft(null);
+    setSelectedCharger(null);
+    setActiveReceipt(booking);
+    showToast(`Booking ${booking.id} confirmed! Gate PIN unlocked.`);
+    await fetchPrivateData();
+  };
+
+  const handleCancelBooking = async (bookingId) => {
+    try {
+      await api.cancelBooking(bookingId);
+      showToast(`Booking ${bookingId} cancelled. Slot released.`);
+      await fetchPrivateData();
+    } catch (err) {
+      showToast(err.message || 'Could not cancel booking', 'error');
+    }
+  };
+
+  const handleSaveListing = async (payload, existingId) => {
+    if (existingId) {
+      await api.updateCharger(existingId, payload);
+      showToast('Charger listing updated!');
+    } else {
+      await api.createCharger(payload);
+      showToast('Your new EV charger is now live on the map!');
+      // Refresh user in case role auto-upgraded from driver -> both
+      const me = await api.getMe().catch(() => null);
+      if (me?.user) setCurrentUser(me.user);
+    }
+    setShowHostModal(false);
+    setEditingCharger(null);
+    await Promise.all([fetchChargers(filters), fetchPrivateData()]);
+  };
+
+  const handleToggleActive = async (charger) => {
+    try {
+      await api.updateCharger(charger.id, { active: !charger.active });
+      showToast(charger.active ? 'Listing paused.' : 'Listing is now live!');
+      await Promise.all([fetchChargers(filters), fetchPrivateData()]);
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  };
+
+  const handleDeleteListing = async (charger) => {
+    try {
+      await api.deleteCharger(charger.id);
+      showToast(`Deleted "${charger.title}".`);
+      await Promise.all([fetchChargers(filters), fetchPrivateData()]);
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  };
+
+  const handleResetDemo = async () => {
+    try {
+      await api.resetDemo();
+      setCurrentUser(null);
+      setActiveTab('explore');
+      setFilters(DEFAULT_FILTERS);
+      await fetchChargers(DEFAULT_FILTERS);
+      showToast('Demo data reset. Log back in with a demo account anytime.');
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  };
+
+  const handleCopyPin = (pin) => {
+    navigator.clipboard?.writeText(String(pin)).catch(() => {});
+    showToast(`Gate PIN ${pin} copied to clipboard!`);
+  };
+
+  const upcomingCount = bookings.filter((b) => b.status === 'confirmed').length;
+
+  return (
+    <div className="min-h-screen flex flex-col bg-slate-50">
+      <Navbar
+        activeTab={activeTab}
+        onChangeTab={handleTabChange}
+        bookingCount={upcomingCount}
+        hostListingCount={hostData.stats?.totalListings || 0}
+        onOpenNewListing={handleOpenNewListing}
+        currentUser={authReady ? currentUser : null}
+        onOpenAuth={(mode = 'login') => {
+          setPendingAction(null);
+          setAuthModal({ mode, reason: '' });
+        }}
+        onOpenProfile={() => setShowProfileModal(true)}
+        onLogout={handleLogout}
+      />
+
+      {/* Main content */}
+      <main className="flex-1 flex flex-col">
+        {activeTab === 'explore' && (
+          <>
+            <SearchFilterBar
+              filters={filters}
+              onChange={handleFilterChange}
+              onReset={() => setFilters(DEFAULT_FILTERS)}
+              totalResults={chargers.length}
+              viewMode={viewMode}
+              onChangeViewMode={setViewMode}
+            />
+
+            <div className="flex-1 max-w-[1440px] w-full mx-auto grid grid-cols-1 lg:grid-cols-12">
+              <section
+                className={`lg:col-span-7 xl:col-span-7 p-4 sm:p-6 ${
+                  viewMode === 'map' ? 'hidden lg:block' : 'block'
+                }`}
+              >
+                {loadingChargers ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {[1, 2, 3, 4].map((n) => (
+                      <div
+                        key={n}
+                        className="h-72 rounded-2xl bg-white border border-slate-200 animate-pulse"
+                      />
+                    ))}
+                  </div>
+                ) : chargers.length === 0 ? (
+                  <div className="bg-white rounded-3xl border border-dashed border-slate-300 p-12 text-center space-y-3 my-6">
+                    <Zap className="w-9 h-9 text-emerald-500 mx-auto" />
+                    <h3 className="text-lg font-extrabold text-slate-900">
+                      No matching chargers found
+                    </h3>
+                    <p className="text-sm text-slate-500 max-w-sm mx-auto">
+                      Try widening your max price, clearing the search term, or switching connector type to All.
+                    </p>
+                    <button
+                      onClick={() => setFilters(DEFAULT_FILTERS)}
+                      className="mt-2 px-5 py-2 rounded-full bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700"
+                    >
+                      Reset all filters
+                    </button>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {chargers.map((charger) => (
+                      <ChargerCard
+                        key={charger.id}
+                        charger={charger}
+                        isActive={activeChargerId === charger.id}
+                        onHover={(id) => setActiveChargerId(id)}
+                        onLeave={() => setActiveChargerId(null)}
+                        onSelect={(c) => setSelectedCharger(c)}
+                      />
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              <aside
+                className={`lg:col-span-5 xl:col-span-5 ${
+                  viewMode === 'list' ? 'hidden lg:block' : 'block'
+                }`}
+              >
+                <div className="sticky top-[182px] h-[calc(100vh-182px)] min-h-[480px] border-l border-slate-200/80">
+                  <MapView
+                    chargers={chargers}
+                    activeChargerId={activeChargerId}
+                    onHoverCharger={setActiveChargerId}
+                    onSelectCharger={(c) => setSelectedCharger(c)}
+                  />
+                </div>
+              </aside>
+            </div>
+          </>
+        )}
+
+        {activeTab === 'bookings' && currentUser && (
+          <BookingsView
+            bookings={bookings}
+            onOpenReceipt={(b) => setActiveReceipt(b)}
+            onCancelBooking={handleCancelBooking}
+            onExplore={() => setActiveTab('explore')}
+          />
+        )}
+
+        {activeTab === 'host' && currentUser && (
+          <HostDashboard
+            hostData={hostData}
+            onAddListing={handleOpenNewListing}
+            onEditListing={(c) => {
+              setEditingCharger(c);
+              setShowHostModal(true);
+            }}
+            onToggleActive={handleToggleActive}
+            onDeleteListing={handleDeleteListing}
+            onResetDemo={handleResetDemo}
+          />
+        )}
+      </main>
+
+      {/* Modals */}
+      {selectedCharger && !bookingDraft && (
+        <ChargerDetailModal
+          charger={selectedCharger}
+          onClose={() => setSelectedCharger(null)}
+          onProceedToCheckout={handleProceedToCheckout}
+        />
+      )}
+
+      {bookingDraft && currentUser && (
+        <CheckoutModal
+          bookingDraft={bookingDraft}
+          currentUser={currentUser}
+          onBack={() => setBookingDraft(null)}
+          onClose={() => {
+            setBookingDraft(null);
+            setSelectedCharger(null);
+          }}
+          onSuccess={handleBookingSuccess}
+        />
+      )}
+
+      {activeReceipt && (
+        <ReceiptModal
+          booking={activeReceipt}
+          onClose={() => setActiveReceipt(null)}
+          onCopyPin={handleCopyPin}
+        />
+      )}
+
+      {showHostModal && currentUser && (
+        <HostListingModal
+          existingCharger={editingCharger}
+          onClose={() => {
+            setShowHostModal(false);
+            setEditingCharger(null);
+          }}
+          onSave={handleSaveListing}
+        />
+      )}
+
+      {authModal && (
+        <AuthModal
+          initialMode={authModal.mode}
+          reason={authModal.reason}
+          onClose={() => {
+            setAuthModal(null);
+            setPendingAction(null);
+          }}
+          onSuccess={handleAuthSuccess}
+        />
+      )}
+
+      {showProfileModal && currentUser && (
+        <ProfileModal
+          user={currentUser}
+          onClose={() => setShowProfileModal(false)}
+          onUpdated={(updatedUser) => {
+            setCurrentUser(updatedUser);
+            showToast('Profile updated!');
+          }}
+          onLogout={handleLogout}
+        />
+      )}
+
+      {/* Toast Notification */}
+      {toast && (
+        <div className="no-print fixed bottom-5 right-5 z-[60] max-w-sm flex items-center gap-2.5 px-4 py-3 rounded-2xl bg-slate-900 text-white text-xs font-semibold shadow-2xl border border-slate-700">
+          {toast.type === 'error' ? (
+            <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+          ) : (
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+          )}
+          <span>{toast.message}</span>
+        </div>
+      )}
+    </div>
+  );
+}

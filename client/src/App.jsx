@@ -1,19 +1,30 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, AlertCircle, Zap, Map as MapIcon, List } from 'lucide-react';
+import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import { CheckCircle2, AlertCircle, Zap, Map as MapIcon, List, Loader2 } from 'lucide-react';
 import Navbar from './components/Navbar.jsx';
 import SearchFilterBar from './components/SearchFilterBar.jsx';
 import ChargerCard from './components/ChargerCard.jsx';
 import MapView from './components/MapView.jsx';
-import ChargerDetailModal from './components/ChargerDetailModal.jsx';
-import CheckoutModal from './components/CheckoutModal.jsx';
-import ReceiptModal from './components/ReceiptModal.jsx';
-import BookingsView from './components/BookingsView.jsx';
-import HostDashboard from './components/HostDashboard.jsx';
-import HostListingModal from './components/HostListingModal.jsx';
-import AuthModal from './components/AuthModal.jsx';
-import ProfileModal from './components/ProfileModal.jsx';
 import { api } from './api.js';
 import { requestBrowserLocation } from './utils/geo.js';
+
+// Lazy-load secondary views & modals so the initial Explore bundle stays small
+const ChargerDetailModal = lazy(() => import('./components/ChargerDetailModal.jsx'));
+const CheckoutModal = lazy(() => import('./components/CheckoutModal.jsx'));
+const ReceiptModal = lazy(() => import('./components/ReceiptModal.jsx'));
+const BookingsView = lazy(() => import('./components/BookingsView.jsx'));
+const HostDashboard = lazy(() => import('./components/HostDashboard.jsx'));
+const HostListingModal = lazy(() => import('./components/HostListingModal.jsx'));
+const AuthModal = lazy(() => import('./components/AuthModal.jsx'));
+const ProfileModal = lazy(() => import('./components/ProfileModal.jsx'));
+
+function LazyFallback() {
+  return (
+    <div className="flex items-center justify-center py-20 text-slate-500 text-xs font-semibold gap-2">
+      <Loader2 className="w-4 h-4 animate-spin text-emerald-600" />
+      <span>Loading…</span>
+    </div>
+  );
+}
 
 const DEFAULT_FILTERS = {
   q: '',
@@ -536,99 +547,105 @@ export default function App() {
         )}
 
         {activeTab === 'bookings' && currentUser && (
-          <BookingsView
-            bookings={bookings}
-            onOpenReceipt={(b) => setActiveReceipt(b)}
-            onCancelBooking={handleCancelBooking}
-            onSubmitReview={handleSubmitReview}
-            onExplore={() => setActiveTab('explore')}
-          />
+          <Suspense fallback={<LazyFallback />}>
+            <BookingsView
+              bookings={bookings}
+              onOpenReceipt={(b) => setActiveReceipt(b)}
+              onCancelBooking={handleCancelBooking}
+              onSubmitReview={handleSubmitReview}
+              onExplore={() => setActiveTab('explore')}
+            />
+          </Suspense>
         )}
 
         {activeTab === 'host' && currentUser && (
-          <HostDashboard
-            hostData={hostData}
-            demoMode={demoMode}
-            onAddListing={handleOpenNewListing}
-            onEditListing={(c) => {
-              setEditingCharger(c);
-              setShowHostModal(true);
-            }}
-            onToggleActive={handleToggleActive}
-            onDeleteListing={handleDeleteListing}
-            onApproveBooking={handleApproveBooking}
-            onCompleteBooking={handleCompleteBooking}
-            onCancelBooking={handleCancelBooking}
-            onResetDemo={handleResetDemo}
-          />
+          <Suspense fallback={<LazyFallback />}>
+            <HostDashboard
+              hostData={hostData}
+              demoMode={demoMode}
+              onAddListing={handleOpenNewListing}
+              onEditListing={(c) => {
+                setEditingCharger(c);
+                setShowHostModal(true);
+              }}
+              onToggleActive={handleToggleActive}
+              onDeleteListing={handleDeleteListing}
+              onApproveBooking={handleApproveBooking}
+              onCompleteBooking={handleCompleteBooking}
+              onCancelBooking={handleCancelBooking}
+              onResetDemo={handleResetDemo}
+            />
+          </Suspense>
         )}
       </main>
 
-      {/* Modals */}
-      {selectedCharger && !bookingDraft && (
-        <ChargerDetailModal
-          charger={selectedCharger}
-          onClose={() => setSelectedCharger(null)}
-          onProceedToCheckout={handleProceedToCheckout}
-        />
-      )}
+      {/* Lazy-loaded Modals */}
+      <Suspense fallback={null}>
+        {selectedCharger && !bookingDraft && (
+          <ChargerDetailModal
+            charger={selectedCharger}
+            onClose={() => setSelectedCharger(null)}
+            onProceedToCheckout={handleProceedToCheckout}
+          />
+        )}
 
-      {bookingDraft && currentUser && (
-        <CheckoutModal
-          bookingDraft={bookingDraft}
-          currentUser={currentUser}
-          paymentsConfigured={paymentsConfigured}
-          onBack={() => setBookingDraft(null)}
-          onClose={() => {
-            setBookingDraft(null);
-            setSelectedCharger(null);
-          }}
-          onSuccess={handleBookingSuccess}
-        />
-      )}
+        {bookingDraft && currentUser && (
+          <CheckoutModal
+            bookingDraft={bookingDraft}
+            currentUser={currentUser}
+            paymentsConfigured={paymentsConfigured}
+            onBack={() => setBookingDraft(null)}
+            onClose={() => {
+              setBookingDraft(null);
+              setSelectedCharger(null);
+            }}
+            onSuccess={handleBookingSuccess}
+          />
+        )}
 
-      {activeReceipt && (
-        <ReceiptModal
-          booking={activeReceipt}
-          onClose={() => setActiveReceipt(null)}
-          onCopyPin={handleCopyPin}
-        />
-      )}
+        {activeReceipt && (
+          <ReceiptModal
+            booking={activeReceipt}
+            onClose={() => setActiveReceipt(null)}
+            onCopyPin={handleCopyPin}
+          />
+        )}
 
-      {showHostModal && currentUser && (
-        <HostListingModal
-          existingCharger={editingCharger}
-          onClose={() => {
-            setShowHostModal(false);
-            setEditingCharger(null);
-          }}
-          onSave={handleSaveListing}
-        />
-      )}
+        {showHostModal && currentUser && (
+          <HostListingModal
+            existingCharger={editingCharger}
+            onClose={() => {
+              setShowHostModal(false);
+              setEditingCharger(null);
+            }}
+            onSave={handleSaveListing}
+          />
+        )}
 
-      {authModal && (
-        <AuthModal
-          initialMode={authModal.mode}
-          reason={authModal.reason}
-          onClose={() => {
-            setAuthModal(null);
-            setPendingAction(null);
-          }}
-          onSuccess={handleAuthSuccess}
-        />
-      )}
+        {authModal && (
+          <AuthModal
+            initialMode={authModal.mode}
+            reason={authModal.reason}
+            onClose={() => {
+              setAuthModal(null);
+              setPendingAction(null);
+            }}
+            onSuccess={handleAuthSuccess}
+          />
+        )}
 
-      {showProfileModal && currentUser && (
-        <ProfileModal
-          user={currentUser}
-          onClose={() => setShowProfileModal(false)}
-          onUpdated={(updatedUser) => {
-            setCurrentUser(updatedUser);
-            showToast('Profile updated!');
-          }}
-          onLogout={handleLogout}
-        />
-      )}
+        {showProfileModal && currentUser && (
+          <ProfileModal
+            user={currentUser}
+            onClose={() => setShowProfileModal(false)}
+            onUpdated={(updatedUser) => {
+              setCurrentUser(updatedUser);
+              showToast('Profile updated!');
+            }}
+            onLogout={handleLogout}
+          />
+        )}
+      </Suspense>
 
       {/* Toast Notification */}
       {toast && (

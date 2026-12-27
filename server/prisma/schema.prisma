@@ -88,6 +88,8 @@ model Charger {
   @@index([connectorType])
   @@index([active])
   @@index([city])
+  @@index([active, connectorType, pricePerHour])
+  @@index([lat, lng])
 }
 
 model Booking {
@@ -131,6 +133,9 @@ model Booking {
   @@index([chargerId, date, status])
   @@index([driverId])
   @@index([hostId])
+  @@index([driverId, createdAt])
+  @@index([hostId, createdAt])
+  @@index([transactionId])
 }
 
 model Review {

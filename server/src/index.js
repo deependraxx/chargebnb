@@ -1,12 +1,14 @@
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
+import compression from 'compression';
 import rateLimit from 'express-rate-limit';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { config } from './config.js';
 import { prisma, formatCharger, formatBooking } from './db.js';
+import { queryCache } from './cache.js';
 import { resetAndSeedDatabase } from '../prisma/seed.js';
 import {
   sendBookingConfirmationEmail,
@@ -78,6 +80,9 @@ app.use(
     },
   })
 );
+
+// Gzip/Deflate compression for API JSON & static assets
+app.use(compression({ threshold: 1024 }));
 
 // Strict CORS allowlist
 app.use(
@@ -369,6 +374,7 @@ app.get(
       emailConfigured: Boolean(config.resendApiKey),
       paymentsConfigured: config.razorpayEnabled,
       paymentProvider: config.razorpayEnabled ? 'razorpay' : 'mock',
+      cache: queryCache.stats(),
       time: new Date().toISOString(),
     });
   })
@@ -519,106 +525,167 @@ app.get(
       userLat = '',
       userLng = '',
       radiusKm = '',
+      page = '1',
+      limit = '50',
     } = req.query;
 
-    const where = {};
-    if (includeInactive !== 'true') {
-      where.active = true;
-    }
-    if (connector && connector !== 'All') {
-      where.connectorType = String(connector);
-    }
-    const minP = Number(minPower);
-    if (!Number.isNaN(minP) && minP > 0) {
-      where.powerKw = { gte: minP };
-    }
-    const maxPr = Number(maxPrice);
-    if (!Number.isNaN(maxPr) && maxPr > 0) {
-      where.pricePerHour = { lte: Math.floor(maxPr) };
-    }
-    if (instantBook === 'true') {
-      where.instantBook = true;
-    }
-    if (availableNow === 'true') {
-      where.availableNow = true;
-    }
+    const safePage = Math.max(1, parseInt(String(page), 10) || 1);
+    const safeLimit = Math.min(100, Math.max(1, parseInt(String(limit), 10) || 50));
 
-    const rows = await prisma.charger.findMany({
-      where,
-      include: {
-        photos: { select: PHOTO_SELECT, orderBy: { createdAt: 'asc' } },
-      },
-    });
-    let list = rows.map(formatCharger);
+    // Cache public (non-user-specific) charger queries for 15s
+    const cacheKey = `chargers:${JSON.stringify({
+      q: String(q).trim().toLowerCase(),
+      connector,
+      minPower,
+      maxPrice,
+      instantBook,
+      availableNow,
+      includeInactive,
+      sort,
+      vehicleType,
+      userLat,
+      userLng,
+      radiusKm,
+      page: safePage,
+      limit: safeLimit,
+    })}`;
 
-    // Filter by vehicle type (car vs electric scooter/scooty)
-    if (vehicleType === 'scooter') {
-      list = list.filter(isScooterFriendly);
-    } else if (vehicleType === 'car') {
-      list = list.filter(isCarFriendly);
-    }
-
-    // Live great-circle distance calculation when user coordinates are provided
-    const parsedLat = userLat !== '' ? Number(userLat) : NaN;
-    const parsedLng = userLng !== '' ? Number(userLng) : NaN;
-    const hasUserCoords =
-      Number.isFinite(parsedLat) &&
-      Number.isFinite(parsedLng) &&
-      parsedLat >= -90 &&
-      parsedLat <= 90 &&
-      parsedLng >= -180 &&
-      parsedLng <= 180;
-
-    if (hasUserCoords) {
-      list = list.map((c) => ({
-        ...c,
-        distanceKm: haversineKm(parsedLat, parsedLng, c.lat, c.lng),
-        distanceIsLive: true,
-      }));
-      const rad = Number(radiusKm);
-      if (Number.isFinite(rad) && rad > 0) {
-        list = list.filter((c) => c.distanceKm <= rad);
+    let payload = !req.user ? queryCache.get(cacheKey) : null;
+    if (!payload) {
+      const where = {};
+      if (includeInactive !== 'true') {
+        where.active = true;
       }
-    }
+      if (connector && connector !== 'All') {
+        where.connectorType = String(connector);
+      }
+      const minP = Number(minPower);
+      if (!Number.isNaN(minP) && minP > 0) {
+        where.powerKw = { gte: minP };
+      }
+      const maxPr = Number(maxPrice);
+      if (!Number.isNaN(maxPr) && maxPr > 0) {
+        where.pricePerHour = { lte: Math.floor(maxPr) };
+      }
+      if (instantBook === 'true') {
+        where.instantBook = true;
+      }
+      if (availableNow === 'true') {
+        where.availableNow = true;
+      }
 
-    const query = String(q).trim().toLowerCase();
-    if (query) {
-      list = list.filter(
-        (c) =>
-          c.title.toLowerCase().includes(query) ||
-          c.neighborhood.toLowerCase().includes(query) ||
-          c.city.toLowerCase().includes(query) ||
-          c.connectorType.toLowerCase().includes(query) ||
-          (c.chargerBrand || '').toLowerCase().includes(query)
-      );
-    }
+      // Push text search directly into PostgreSQL
+      const query = String(q).trim();
+      if (query) {
+        where.OR = [
+          { title: { contains: query, mode: 'insensitive' } },
+          { neighborhood: { contains: query, mode: 'insensitive' } },
+          { city: { contains: query, mode: 'insensitive' } },
+          { connectorType: { contains: query, mode: 'insensitive' } },
+          { chargerBrand: { contains: query, mode: 'insensitive' } },
+        ];
+      }
 
-    switch (sort) {
-      case 'price_asc':
-        list.sort((a, b) => a.pricePerHour - b.pricePerHour);
-        break;
-      case 'price_desc':
-        list.sort((a, b) => b.pricePerHour - a.pricePerHour);
-        break;
-      case 'power_desc':
-        list.sort((a, b) => b.powerKw - a.powerKw);
-        break;
-      case 'rating_desc':
-        list.sort((a, b) => b.rating - a.rating);
-        break;
-      case 'distance':
+      // Geo bounding-box SQL pre-filter so Haversine only runs on nearby rows
+      const parsedLat = userLat !== '' ? Number(userLat) : NaN;
+      const parsedLng = userLng !== '' ? Number(userLng) : NaN;
+      const hasUserCoords =
+        Number.isFinite(parsedLat) &&
+        Number.isFinite(parsedLng) &&
+        parsedLat >= -90 &&
+        parsedLat <= 90 &&
+        parsedLng >= -180 &&
+        parsedLng <= 180;
+      const rad = Number(radiusKm);
+      if (hasUserCoords && Number.isFinite(rad) && rad > 0) {
+        const latDelta = rad / 111.0;
+        const lngDelta = rad / (111.0 * Math.max(0.2, Math.cos((parsedLat * Math.PI) / 180)));
+        where.lat = { gte: parsedLat - latDelta, lte: parsedLat + latDelta };
+        where.lng = { gte: parsedLng - lngDelta, lte: parsedLng + lngDelta };
+      }
+
+      // Push sort order into PostgreSQL when possible
+      let orderBy;
+      switch (sort) {
+        case 'price_asc':
+          orderBy = { pricePerHour: 'asc' };
+          break;
+        case 'price_desc':
+          orderBy = { pricePerHour: 'desc' };
+          break;
+        case 'power_desc':
+          orderBy = { powerKw: 'desc' };
+          break;
+        case 'rating_desc':
+          orderBy = { rating: 'desc' };
+          break;
+        default:
+          orderBy = { createdAt: 'desc' };
+      }
+
+      const rows = await prisma.charger.findMany({
+        where,
+        orderBy,
+        include: {
+          photos: { select: PHOTO_SELECT, orderBy: { createdAt: 'asc' } },
+        },
+      });
+      let list = rows.map(formatCharger);
+
+      if (vehicleType === 'scooter') {
+        list = list.filter(isScooterFriendly);
+      } else if (vehicleType === 'car') {
+        list = list.filter(isCarFriendly);
+      }
+
+      if (hasUserCoords) {
+        list = list.map((c) => ({
+          ...c,
+          distanceKm: haversineKm(parsedLat, parsedLng, c.lat, c.lng),
+          distanceIsLive: true,
+        }));
+        if (Number.isFinite(rad) && rad > 0) {
+          list = list.filter((c) => c.distanceKm <= rad);
+        }
+      }
+
+      if (sort === 'distance') {
         list.sort((a, b) => (a.distanceKm ?? 99) - (b.distanceKm ?? 99));
-        break;
-      default:
+      } else if (sort === 'recommended') {
         list.sort((a, b) => {
           const scoreA = (a.hostSuperhost ? 1 : 0) + (a.availableNow ? 0.5 : 0) + a.rating / 5;
           const scoreB = (b.hostSuperhost ? 1 : 0) + (b.availableNow ? 0.5 : 0) + b.rating / 5;
           return scoreB - scoreA;
         });
+      }
+
+      const total = list.length;
+      const totalPages = Math.max(1, Math.ceil(total / safeLimit));
+      const start = (safePage - 1) * safeLimit;
+      const pageItems = list.slice(start, start + safeLimit);
+
+      payload = {
+        items: pageItems,
+        total,
+        page: safePage,
+        limit: safeLimit,
+        totalPages,
+        hasMore: safePage < totalPages,
+      };
+      if (!req.user) {
+        queryCache.set(cacheKey, payload);
+      }
     }
 
-    const masked = list.map((c) => maskPublicCharger(c, req.user?.id));
-    res.json({ chargers: masked, total: masked.length });
+    const masked = payload.items.map((c) => maskPublicCharger(c, req.user?.id));
+    res.json({
+      chargers: masked,
+      total: payload.total,
+      page: payload.page,
+      limit: payload.limit,
+      totalPages: payload.totalPages,
+      hasMore: payload.hasMore,
+    });
   })
 );
 
@@ -772,6 +839,7 @@ app.post(
     if (result.error) {
       return res.status(result.errorStatus).json({ error: result.error });
     }
+    queryCache.invalidatePrefix('chargers:');
     res.status(201).json(result);
   })
 );
@@ -849,6 +917,7 @@ app.post(
       return charger;
     });
 
+    queryCache.invalidatePrefix('chargers:');
     res.status(201).json({ charger: formatCharger(created) });
   })
 );
@@ -880,6 +949,7 @@ app.patch(
       where: { id: req.params.id },
       data,
     });
+    queryCache.invalidatePrefix('chargers:');
     res.json({ charger: formatCharger(updated) });
   })
 );
@@ -896,6 +966,7 @@ app.delete(
       return res.status(403).json({ error: 'You can only delete your own charger listings.' });
     }
     await prisma.charger.delete({ where: { id: req.params.id } });
+    queryCache.invalidatePrefix('chargers:');
     res.json({ deleted: true, id: req.params.id });
   })
 );
@@ -987,6 +1058,7 @@ app.post(
       });
     });
 
+    queryCache.invalidatePrefix('chargers:');
     res.status(201).json({
       photo: {
         id: photo.id,
@@ -1024,6 +1096,7 @@ app.patch(
       }),
     ]);
 
+    queryCache.invalidatePrefix('chargers:');
     res.json({ updated: true, coverPhotoId: photo.id });
   })
 );
@@ -1059,6 +1132,7 @@ app.delete(
       }
     });
 
+    queryCache.invalidatePrefix('chargers:');
     res.json({ deleted: true, id: target.id });
   })
 );
@@ -1322,7 +1396,9 @@ app.get(
   '/api/bookings',
   requireAuth,
   asyncHandler(async (req, res) => {
-    const { role = 'driver', chargerId } = req.query;
+    const { role = 'driver', chargerId, page = '1', limit = '50' } = req.query;
+    const safePage = Math.max(1, parseInt(String(page), 10) || 1);
+    const safeLimit = Math.min(100, Math.max(1, parseInt(String(limit), 10) || 50));
     const where = {};
 
     if (chargerId) {
@@ -1336,14 +1412,24 @@ app.get(
       where.driverId = req.user.id;
     }
 
-    const rows = await prisma.booking.findMany({
-      where,
-      include: { review: { select: { id: true, rating: true, comment: true } } },
-      orderBy: { createdAt: 'desc' },
-    });
+    const [rows, total] = await Promise.all([
+      prisma.booking.findMany({
+        where,
+        include: { review: { select: { id: true, rating: true, comment: true } } },
+        orderBy: { createdAt: 'desc' },
+        skip: (safePage - 1) * safeLimit,
+        take: safeLimit,
+      }),
+      prisma.booking.count({ where }),
+    ]);
+    const totalPages = Math.max(1, Math.ceil(total / safeLimit));
     res.json({
       bookings: rows.map((r) => maskPendingBookingForViewer(formatBooking(r), req.user.id)),
-      total: rows.length,
+      total,
+      page: safePage,
+      limit: safeLimit,
+      totalPages,
+      hasMore: safePage < totalPages,
     });
   })
 );
@@ -1663,17 +1749,29 @@ app.post(
       return res.status(403).json({ error: 'Demo reset is disabled in production.' });
     }
     const counts = await resetAndSeedDatabase(prisma);
+    queryCache.clear();
     clearSessionCookie(res);
     res.json({ reset: true, ...counts });
   })
 );
 
-// Serve production frontend build if present
+// Serve production frontend build with immutable hashed asset caching
 const clientDist = path.resolve(__dirname, '../../client/dist');
 if (fs.existsSync(clientDist)) {
-  app.use(express.static(clientDist, { maxAge: config.isProd ? '7d' : 0 }));
+  app.use(
+    express.static(clientDist, {
+      maxAge: config.isProd ? '365d' : 0,
+      immutable: config.isProd,
+      setHeaders(res, filePath) {
+        if (filePath.endsWith('index.html')) {
+          res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+        }
+      },
+    })
+  );
   app.get('*', (req, res) => {
     if (!req.path.startsWith('/api')) {
+      res.setHeader('Cache-Control', 'no-cache, must-revalidate');
       res.sendFile(path.join(clientDist, 'index.html'));
     } else {
       res.status(404).json({ error: 'API route not found' });
@@ -1713,6 +1811,10 @@ const server = app.listen(config.port, () => {
     `ChargeBnB API (${config.nodeEnv}) running on http://localhost:${config.port} [demoReset=${config.allowDemoReset}]`
   );
 });
+
+// Tune keep-alive timeouts higher than reverse proxies (Render / Cloudflare / ALB)
+server.keepAliveTimeout = 65_000;
+server.headersTimeout = 66_000;
 
 // Graceful shutdown
 async function shutdown(signal) {

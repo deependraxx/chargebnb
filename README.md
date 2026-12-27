@@ -106,16 +106,6 @@ Or deploy in one click on **Render** using the included [`render.yaml`](render.y
 
 ---
 
-## Demo Accounts *(local / when demo pills enabled)*
-
-| Name | Email | Password | Role |
-|---|---|---|---|
-| Deependra Singh | `deependra@chargebnb.in` | `Charge123!` | Driver & Host (2 listings, 2 bookings) |
-| Arjun Nair | `arjun@chargebnb.in` | `Host123!` | Host (Indiranagar 22 kW) |
-| Priya Sharma | `priya@chargebnb.in` | `Driver123!` | Driver (MG ZS EV booking) |
-
----
-
 ## Roadmap
 - Real payments & host split payouts (**Razorpay Route** / **Stripe Connect**)
 - Forgot / reset password & email verification flows

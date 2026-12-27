@@ -2,27 +2,6 @@ import React, { useState } from 'react';
 import { X, Zap, Eye, EyeOff, Loader2, ShieldCheck, Car, Home } from 'lucide-react';
 import { api } from '../api.js';
 
-const DEMO_ACCOUNTS = [
-  {
-    label: 'Deependra · Driver & Host',
-    email: 'deependra@chargebnb.in',
-    password: 'Charge123!',
-    hint: '2 listings + 2 bookings',
-  },
-  {
-    label: 'Arjun · Host',
-    email: 'arjun@chargebnb.in',
-    password: 'Host123!',
-    hint: 'Indiranagar 22kW',
-  },
-  {
-    label: 'Priya · Driver',
-    email: 'priya@chargebnb.in',
-    password: 'Driver123!',
-    hint: 'MG ZS EV booking',
-  },
-];
-
 export default function AuthModal({ initialMode = 'login', reason = '', onClose, onSuccess }) {
   const [mode, setMode] = useState(initialMode);
   const [showPassword, setShowPassword] = useState(false);
@@ -48,22 +27,6 @@ export default function AuthModal({ initialMode = 'login', reason = '', onClose,
       onSuccess(res.user, mode);
     } catch (err) {
       setError(err.message || 'Authentication failed. Please try again.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleQuickDemo = async (demo) => {
-    setError('');
-    setMode('login');
-    setEmail(demo.email);
-    setPassword(demo.password);
-    setLoading(true);
-    try {
-      const res = await api.login({ email: demo.email, password: demo.password });
-      onSuccess(res.user, 'login');
-    } catch (err) {
-      setError(err.message || 'Demo login failed.');
     } finally {
       setLoading(false);
     }
@@ -252,32 +215,6 @@ export default function AuthModal({ initialMode = 'login', reason = '', onClose,
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
             <span>Salted scrypt passwords & HttpOnly session cookies</span>
           </div>
-
-          {/* Quick demo accounts (hidden when VITE_HIDE_DEMO_LOGIN=true) */}
-          {import.meta.env.VITE_HIDE_DEMO_LOGIN !== 'true' && (
-            <div className="pt-3 border-t border-slate-100 space-y-2">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 text-center">
-                Quick demo sign-in
-              </div>
-              <div className="space-y-1.5">
-                {DEMO_ACCOUNTS.map((demo) => (
-                  <button
-                    key={demo.email}
-                    type="button"
-                    disabled={loading}
-                    onClick={() => handleQuickDemo(demo)}
-                    className="w-full flex items-center justify-between px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-emerald-50 hover:border-emerald-300 transition-all text-left"
-                  >
-                    <div>
-                      <div className="text-xs font-bold text-slate-800">{demo.label}</div>
-                      <div className="text-[11px] text-slate-500">{demo.email}</div>
-                    </div>
-                    <span className="text-[11px] font-semibold text-emerald-700">{demo.hint}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
         </form>
       </div>
     </div>

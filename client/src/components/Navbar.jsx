@@ -40,9 +40,9 @@ export default function Navbar({
   }, []);
 
   const tabs = [
-    { id: 'explore', label: 'Explore Chargers', icon: Compass },
-    { id: 'bookings', label: 'My Bookings', icon: CalendarCheck, badge: currentUser ? bookingCount : 0 },
-    { id: 'host', label: 'Host Dashboard', icon: LayoutDashboard, badge: currentUser ? hostListingCount : 0 },
+    { id: 'explore', label: 'Explore Chargers', shortLabel: 'Explore', icon: Compass },
+    { id: 'bookings', label: 'My Bookings', shortLabel: 'Bookings', icon: CalendarCheck, badge: currentUser ? bookingCount : 0 },
+    { id: 'host', label: 'Host Dashboard', shortLabel: 'Host', icon: LayoutDashboard, badge: currentUser ? hostListingCount : 0 },
   ];
 
   const initials = currentUser?.name
@@ -76,7 +76,7 @@ export default function Navbar({
         </button>
 
         {/* Center Nav */}
-        <nav className="hidden md:flex items-center bg-slate-100 p-1 rounded-full border border-slate-200/70">
+        <nav className="hidden md:flex items-center bg-slate-100 p-1 rounded-full border border-slate-200/70 shrink-0">
           {tabs.map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
@@ -84,14 +84,15 @@ export default function Navbar({
               <button
                 key={tab.id}
                 onClick={() => onChangeTab(tab.id)}
-                className={`flex items-center gap-2 px-4 py-1.5 rounded-full text-sm font-semibold transition-all ${
+                className={`flex items-center gap-1.5 px-3 xl:px-4 py-1.5 rounded-full text-sm font-semibold whitespace-nowrap transition-all ${
                   active
                     ? 'bg-white text-slate-900 shadow-sm'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                <Icon className={`w-4 h-4 ${active ? 'text-emerald-600' : 'text-slate-500'}`} />
-                <span>{tab.label}</span>
+                <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-emerald-600' : 'text-slate-500'}`} />
+                <span className="xl:hidden">{tab.shortLabel}</span>
+                <span className="hidden xl:inline">{tab.label}</span>
                 {tab.badge > 0 && (
                   <span
                     className={`ml-0.5 px-1.5 py-0.5 text-[11px] rounded-full font-bold leading-none ${
@@ -124,10 +125,11 @@ export default function Navbar({
 
           <button
             onClick={onOpenNewListing}
-            className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm shadow-emerald-600/20 transition-colors"
+            className="hidden sm:inline-flex items-center gap-1.5 px-3 lg:px-3.5 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs lg:text-sm font-semibold shadow-sm shadow-emerald-600/20 whitespace-nowrap transition-colors"
           >
-            <PlusCircle className="w-4 h-4" />
-            <span>List your charger</span>
+            <PlusCircle className="w-4 h-4 shrink-0" />
+            <span className="lg:hidden">List</span>
+            <span className="hidden lg:inline">List your charger</span>
           </button>
 
           {!currentUser ? (

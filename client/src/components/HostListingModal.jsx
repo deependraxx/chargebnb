@@ -215,7 +215,7 @@ export default function HostListingModal({ existingCharger = null, onClose, onSa
         <form onSubmit={handleSubmit} className="overflow-y-auto custom-scroll p-5 sm:p-6 space-y-6">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             {/* Left column fields */}
-            <div className="lg:col-span-7 space-y-4">
+            <div className="lg:col-span-7 min-w-0 space-y-4">
               <div>
                 <label className="text-xs font-bold text-slate-700">Listing Title *</label>
                 <input
@@ -273,7 +273,7 @@ export default function HostListingModal({ existingCharger = null, onClose, onSa
                 <label className="text-xs font-bold text-slate-700 mb-1.5 block">
                   Supported Vehicles
                 </label>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   {VEHICLE_TARGETS.map((vt) => {
                     const active = form.vehicleSize === vt.value;
                     return (
@@ -306,7 +306,7 @@ export default function HostListingModal({ existingCharger = null, onClose, onSa
               </div>
 
               {/* Technical Specs */}
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="text-xs font-bold text-slate-700">Connector *</label>
                   <select
@@ -423,7 +423,7 @@ export default function HostListingModal({ existingCharger = null, onClose, onSa
                     </p>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     {existingPhotos.map((p) => (
                       <div
                         key={p.id}
@@ -564,7 +564,7 @@ export default function HostListingModal({ existingCharger = null, onClose, onSa
             </div>
 
             {/* Right column: Map pin picker + Hours + Toggles */}
-            <div className="lg:col-span-5 space-y-4">
+            <div className="lg:col-span-5 min-w-0 space-y-4">
               <div>
                 <div className="flex items-center justify-between gap-2 mb-1.5">
                   <label className="text-xs font-bold text-slate-700 flex items-center gap-1">

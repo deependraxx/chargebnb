@@ -210,6 +210,28 @@ function haversineKm(lat1, lng1, lat2, lng2) {
   return Math.round(R * c * 10) / 10;
 }
 
+function isScooterFriendly(charger) {
+  const text = `${charger.vehicleSize || ''} ${charger.connectorType || ''} ${charger.title || ''} ${
+    charger.chargerBrand || ''
+  } ${(charger.amenities || []).join(' ')}`.toLowerCase();
+  return (
+    /2w|2-wheel|scooter|scooty|bike|ather|vida|ola|iqube|chetak|15a|portable/.test(text) ||
+    Number(charger.powerKw) <= 3.5
+  );
+}
+
+function isCarFriendly(charger) {
+  const vs = String(charger.vehicleSize || '').toLowerCase();
+  const conn = String(charger.connectorType || '').toLowerCase();
+  if (vs.includes('2w only') || vs.includes('scooter only') || vs.includes('scooty only')) {
+    return false;
+  }
+  if (['ather grid', 'vida / hero', 'ola / portable'].includes(conn)) {
+    return vs.includes('suv') || vs.includes('sedan') || vs.includes('car');
+  }
+  return true;
+}
+
 function hasOverlap(existingBooking, { date, startHour, durationHours }) {
   if (existingBooking.status === 'cancelled') return false;
   if (existingBooking.date !== date) return false;
@@ -480,6 +502,7 @@ app.get(
       availableNow = '',
       includeInactive = 'false',
       sort = 'recommended',
+      vehicleType = '',
       userLat = '',
       userLng = '',
       radiusKm = '',
@@ -514,6 +537,13 @@ app.get(
       },
     });
     let list = rows.map(formatCharger);
+
+    // Filter by vehicle type (car vs electric scooter/scooty)
+    if (vehicleType === 'scooter') {
+      list = list.filter(isScooterFriendly);
+    } else if (vehicleType === 'car') {
+      list = list.filter(isCarFriendly);
+    }
 
     // Live great-circle distance calculation when user coordinates are provided
     const parsedLat = userLat !== '' ? Number(userLat) : NaN;

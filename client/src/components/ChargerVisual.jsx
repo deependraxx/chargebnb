@@ -188,35 +188,77 @@ export default function ChargerVisual({
         />
       </g>
 
-      {/* Stylized Modern EV Silhouette */}
-      <g transform="translate(168, 120)">
-        {/* Car shadow */}
-        <ellipse cx="70" cy="50" rx="64" ry="7" fill="#0f172a" opacity="0.14" />
-        {/* Car body */}
-        <path
-          d="M10 38 L16 20 Q20 12 32 10 L72 6 Q92 6 106 16 L124 22 Q132 25 134 34 L134 40 Q134 44 128 44 L12 44 Q8 44 10 38 Z"
-          fill="#ffffff"
-          stroke="#334155"
-          strokeWidth="2"
-        />
-        {/* Windows */}
-        <path
-          d="M28 16 Q32 12 44 11 L70 10 Q86 10 96 18 L100 22 L24 22 Z"
-          fill={p.dark}
-          opacity="0.82"
-        />
-        {/* Accent stripe */}
-        <line x1="20" y1="32" x2="120" y2="32" stroke={p.accent} strokeWidth="2.5" strokeLinecap="round" opacity="0.8" />
-        {/* Headlight */}
-        <rect x="122" y="27" width="10" height="4" rx="2" fill={p.glow} />
-        {/* Wheels */}
-        <circle cx="34" cy="43" r="11" fill="#0f172a" />
-        <circle cx="34" cy="43" r="5" fill="#cbd5e1" />
-        <circle cx="106" cy="43" r="11" fill="#0f172a" />
-        <circle cx="106" cy="43" r="5" fill="#cbd5e1" />
-        {/* Charge port glow */}
-        <circle cx="14" cy="30" r="4" fill={p.glow} />
-      </g>
+      {/* Stylized Modern EV or Electric Scooter Silhouette */}
+      {scene === 'scooter' ? (
+        <g transform="translate(178, 108)">
+          {/* Shadow */}
+          <ellipse cx="52" cy="62" rx="46" ry="6" fill="#0f172a" opacity="0.14" />
+          {/* Rear wheel */}
+          <circle cx="20" cy="52" r="11" fill="#0f172a" />
+          <circle cx="20" cy="52" r="5" fill="#cbd5e1" />
+          {/* Front wheel */}
+          <circle cx="84" cy="52" r="11" fill="#0f172a" />
+          <circle cx="84" cy="52" r="5" fill="#cbd5e1" />
+          {/* Rear deck & seat */}
+          <path
+            d="M14 48 L22 30 Q26 24 38 24 L56 26 Q60 28 58 34 L50 48 Z"
+            fill="#ffffff"
+            stroke="#334155"
+            strokeWidth="2"
+          />
+          {/* Seat cushion */}
+          <path
+            d="M22 28 Q34 21 54 24 L52 29 L22 30 Z"
+            fill={p.dark}
+          />
+          {/* Floorboard */}
+          <path d="M36 48 L70 48" stroke="#334155" strokeWidth="5" strokeLinecap="round" />
+          {/* Front apron & steering stem */}
+          <path
+            d="M66 48 L74 14 Q76 8 82 8 L88 12 L84 44 Z"
+            fill="#ffffff"
+            stroke="#334155"
+            strokeWidth="2"
+          />
+          {/* Accent stripe */}
+          <line x1="20" y1="38" x2="48" y2="38" stroke={p.accent} strokeWidth="2.5" strokeLinecap="round" />
+          {/* Handlebar */}
+          <line x1="68" y1="9" x2="88" y2="9" stroke="#0f172a" strokeWidth="3.5" strokeLinecap="round" />
+          {/* Headlight */}
+          <circle cx="88" cy="18" r="3.5" fill={p.glow} />
+          {/* Charge port glow */}
+          <circle cx="62" cy="36" r="3.5" fill={p.glow} />
+        </g>
+      ) : (
+        <g transform="translate(168, 120)">
+          {/* Car shadow */}
+          <ellipse cx="70" cy="50" rx="64" ry="7" fill="#0f172a" opacity="0.14" />
+          {/* Car body */}
+          <path
+            d="M10 38 L16 20 Q20 12 32 10 L72 6 Q92 6 106 16 L124 22 Q132 25 134 34 L134 40 Q134 44 128 44 L12 44 Q8 44 10 38 Z"
+            fill="#ffffff"
+            stroke="#334155"
+            strokeWidth="2"
+          />
+          {/* Windows */}
+          <path
+            d="M28 16 Q32 12 44 11 L70 10 Q86 10 96 18 L100 22 L24 22 Z"
+            fill={p.dark}
+            opacity="0.82"
+          />
+          {/* Accent stripe */}
+          <line x1="20" y1="32" x2="120" y2="32" stroke={p.accent} strokeWidth="2.5" strokeLinecap="round" opacity="0.8" />
+          {/* Headlight */}
+          <rect x="122" y="27" width="10" height="4" rx="2" fill={p.glow} />
+          {/* Wheels */}
+          <circle cx="34" cy="43" r="11" fill="#0f172a" />
+          <circle cx="34" cy="43" r="5" fill="#cbd5e1" />
+          <circle cx="106" cy="43" r="11" fill="#0f172a" />
+          <circle cx="106" cy="43" r="5" fill="#cbd5e1" />
+          {/* Charge port glow */}
+          <circle cx="14" cy="30" r="4" fill={p.glow} />
+        </g>
+      )}
     </svg>
   );
 }

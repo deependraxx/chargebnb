@@ -15,10 +15,25 @@ const PARKING_TYPES = [
   'Open Porch',
 ];
 
-const CONNECTOR_OPTIONS = ['Type 2', 'CCS2', 'GB/T', '15A Home'];
+const CONNECTOR_OPTIONS = [
+  'Type 2',
+  'CCS2',
+  'GB/T',
+  '15A Home',
+  'Ather Grid',
+  'Vida / Hero',
+  'Ola / Portable',
+];
+
+const VEHICLE_TARGETS = [
+  { id: 'both', label: 'Cars & Scooty', value: 'SUV / Sedan / 2W' },
+  { id: 'car', label: 'Car (4W) only', value: 'SUV / Sedan' },
+  { id: 'scooter', label: 'Scooty / 2W only', value: '2W Only (Scooty / Bike)' },
+];
 
 const SCENE_OPTIONS = [
   { id: 'solar', label: 'Solar Canopy', theme: 'emerald' },
+  { id: 'scooter', label: 'Scooty Bay', theme: 'teal' },
   { id: 'villa', label: 'Private Villa', theme: 'teal' },
   { id: 'garage', label: 'Home Garage', theme: 'sky' },
   { id: 'basement', label: 'Basement Bay', theme: 'indigo' },
@@ -253,6 +268,43 @@ export default function HostListingModal({ existingCharger = null, onClose, onSa
                 </p>
               </div>
 
+              {/* Vehicle Type Compatibility */}
+              <div>
+                <label className="text-xs font-bold text-slate-700 mb-1.5 block">
+                  Supported Vehicles
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  {VEHICLE_TARGETS.map((vt) => {
+                    const active = form.vehicleSize === vt.value;
+                    return (
+                      <button
+                        key={vt.id}
+                        type="button"
+                        onClick={() => {
+                          const patch = { vehicleSize: vt.value };
+                          if (vt.id === 'scooter') {
+                            patch.sceneType = 'scooter';
+                            patch.visualTheme = 'teal';
+                            if (form.powerKw > 5) patch.powerKw = 3.3;
+                            if (['Type 2', 'CCS2', 'GB/T'].includes(form.connectorType)) {
+                              patch.connectorType = '15A Home';
+                            }
+                          }
+                          update(patch);
+                        }}
+                        className={`py-2 px-2 rounded-xl text-xs font-bold border transition-all ${
+                          active
+                            ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                            : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                        }`}
+                      >
+                        {vt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               {/* Technical Specs */}
               <div className="grid grid-cols-3 gap-3">
                 <div>
@@ -275,7 +327,7 @@ export default function HostListingModal({ existingCharger = null, onClose, onSa
                     required
                     type="number"
                     step="0.1"
-                    min="2"
+                    min="0.5"
                     max="150"
                     value={form.powerKw}
                     onChange={(e) => update({ powerKw: Number(e.target.value) })}
@@ -287,7 +339,7 @@ export default function HostListingModal({ existingCharger = null, onClose, onSa
                   <input
                     required
                     type="number"
-                    min="20"
+                    min="10"
                     max="1500"
                     value={form.pricePerHour}
                     onChange={(e) => update({ pricePerHour: Number(e.target.value) })}

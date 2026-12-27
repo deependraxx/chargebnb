@@ -1,7 +1,7 @@
 import React from 'react';
-import { Star, Zap, MapPin, ShieldCheck, Camera } from 'lucide-react';
+import { Star, Zap, MapPin, ShieldCheck, Camera, Bike } from 'lucide-react';
 import ChargerVisual from './ChargerVisual.jsx';
-import { formatINR, getConnectorColor } from '../utils/pricing.js';
+import { formatINR, getConnectorColor, isScooterCharger } from '../utils/pricing.js';
 import { formatDistance } from '../utils/geo.js';
 
 export default function ChargerCard({ charger, isActive, onHover, onLeave, onSelect }) {
@@ -99,6 +99,11 @@ export default function ChargerCard({ charger, isActive, onHover, onLeave, onSel
           <span className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-slate-100 text-slate-600">
             {charger.parkingType}
           </span>
+          {isScooterCharger(charger) && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-teal-50 text-teal-700 border border-teal-200">
+              <Bike className="w-3 h-3" /> Scooty / 2W
+            </span>
+          )}
           {charger.instantBook && (
             <span className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-emerald-50 text-emerald-700">
               Instant book

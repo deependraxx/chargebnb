@@ -68,7 +68,9 @@ export function calculateLocalPricing({ pricePerHour, durationHours, powerKw, pr
   const gst = Math.round(serviceFee * 0.18);
   const total = discountedSubtotal + serviceFee + gst;
   const estimatedKwh = Math.round(Number(powerKw) * Number(durationHours) * 0.9 * 10) / 10;
-  const estimatedRangeKm = Math.round(estimatedKwh * 6.5);
+  // Electric scooters get ~28 km/kWh; cars average ~6.5 km/kWh
+  const isLowPower = Number(powerKw) <= 3.5;
+  const estimatedRangeKm = Math.round(estimatedKwh * (isLowPower ? 28 : 6.5));
 
   return {
     subtotal,
@@ -110,12 +112,36 @@ export function getConnectorColor(type) {
       return 'bg-violet-50 text-violet-700 border-violet-200';
     case '15A Home':
       return 'bg-amber-50 text-amber-700 border-amber-200';
+    case 'Ather Grid':
+    case 'Vida / Hero':
+    case 'Ola / Portable':
+      return 'bg-teal-50 text-teal-700 border-teal-200';
     default:
       return 'bg-slate-100 text-slate-700 border-slate-200';
   }
 }
 
-export const CONNECTOR_TYPES = ['All', 'Type 2', 'CCS2', 'GB/T', '15A Home'];
+export function isScooterCharger(charger) {
+  if (!charger) return false;
+  const text = `${charger.vehicleSize || ''} ${charger.connectorType || ''} ${charger.title || ''} ${
+    charger.chargerBrand || ''
+  } ${(charger.amenities || []).join(' ')}`.toLowerCase();
+  return (
+    /2w|2-wheel|scooter|scooty|bike|ather|vida|ola|iqube|chetak|15a|portable/.test(text) ||
+    Number(charger.powerKw) <= 3.5
+  );
+}
+
+export const CONNECTOR_TYPES = [
+  'All',
+  'Type 2',
+  'CCS2',
+  'GB/T',
+  '15A Home',
+  'Ather Grid',
+  'Vida / Hero',
+  'Ola / Portable',
+];
 
 export const AMENITY_OPTIONS = [
   'Covered',

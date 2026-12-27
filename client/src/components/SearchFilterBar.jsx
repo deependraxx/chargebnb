@@ -8,6 +8,8 @@ import {
   MapPin,
   LocateFixed,
   Loader2,
+  Car,
+  Bike,
 } from 'lucide-react';
 import { CONNECTOR_TYPES } from '../utils/pricing.js';
 
@@ -26,6 +28,7 @@ export default function SearchFilterBar({
   const hasActiveFilters =
     filters.q ||
     filters.connector !== 'All' ||
+    filters.vehicleType !== 'All' ||
     filters.minPower > 0 ||
     filters.maxPrice < 400 ||
     filters.instantBook ||
@@ -190,13 +193,43 @@ export default function SearchFilterBar({
           </div>
         </div>
 
-        {/* Bottom Row: Connector Pills + Quick toggles + Count */}
+        {/* Bottom Row: Vehicle Type + Connector Pills + Quick toggles + Count */}
         <div className="flex items-center justify-between gap-3 overflow-x-auto pb-0.5 custom-scroll">
           <div className="flex items-center gap-2 shrink-0">
             <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider flex items-center gap-1 mr-1">
               <MapPin className={`w-3 h-3 ${userLocation ? 'text-blue-600' : ''}`} />
-              {userLocation ? 'Live GPS' : 'Bengaluru'}
+              {userLocation ? 'Live GPS' : 'All areas'}
             </span>
+
+            {/* Vehicle Type pills: All / Cars / Scooters */}
+            <div className="inline-flex items-center bg-slate-100 rounded-full p-0.5 border border-slate-200/80">
+              {[
+                { id: 'All', label: 'All EVs', icon: Zap },
+                { id: 'car', label: 'Cars', icon: Car },
+                { id: 'scooter', label: 'Scooty', icon: Bike },
+              ].map((vt) => {
+                const Icon = vt.icon;
+                const active = (filters.vehicleType || 'All') === vt.id;
+                return (
+                  <button
+                    key={vt.id}
+                    type="button"
+                    onClick={() => onChange({ vehicleType: vt.id })}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold transition-all whitespace-nowrap ${
+                      active
+                        ? 'bg-emerald-600 text-white shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <Icon className="w-3 h-3" />
+                    {vt.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="h-4 w-px bg-slate-200 mx-0.5" />
+
             {CONNECTOR_TYPES.map((type) => {
               const active = filters.connector === type;
               return (

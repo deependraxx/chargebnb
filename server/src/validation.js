@@ -28,8 +28,16 @@ export const chargerBaseSchema = z.object({
   address: z.string().trim().min(5, 'Full street address is required.').max(250),
   lat: z.coerce.number().min(-90).max(90).optional(),
   lng: z.coerce.number().min(-180).max(180).optional(),
-  connectorType: z.enum(['Type 2', 'CCS2', 'GB/T', '15A Home']),
-  powerKw: z.coerce.number().min(1).max(350),
+  connectorType: z.enum([
+    'Type 2',
+    'CCS2',
+    'GB/T',
+    '15A Home',
+    'Ather Grid',
+    'Ola / Portable',
+    'Vida / Hero',
+  ]),
+  powerKw: z.coerce.number().min(0.5).max(350),
   chargerBrand: z.string().trim().max(100).optional(),
   pricePerHour: z.coerce.number().int().min(10).max(5000),
   parkingType: z.string().trim().max(60).optional().default('Covered Driveway'),
@@ -45,7 +53,7 @@ export const chargerBaseSchema = z.object({
   gatePin: z.string().trim().max(12).optional(),
   description: z.string().trim().max(1000).optional(),
   visualTheme: z.enum(['emerald', 'teal', 'sky', 'indigo', 'amber', 'slate', 'cyan']).optional(),
-  sceneType: z.enum(['solar', 'villa', 'garage', 'basement', 'porch', 'carport', 'fastbay']).optional(),
+  sceneType: z.enum(['solar', 'villa', 'garage', 'basement', 'porch', 'carport', 'fastbay', 'scooter']).optional(),
 });
 
 export const updateChargerSchema = chargerBaseSchema.partial();

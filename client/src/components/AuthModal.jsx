@@ -188,7 +188,7 @@ export default function AuthModal({ initialMode = 'login', reason = '', onClose,
                 <input
                   value={vehicleModel}
                   onChange={(e) => setVehicleModel(e.target.value)}
-                  placeholder="e.g., Tata Nexon EV, Ather 450X"
+                  placeholder="e.g., Vida V2, Ather 450X, Ola S1, Tata Nexon EV"
                   className="mt-1 w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
                 />
               </div>

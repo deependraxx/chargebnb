@@ -18,6 +18,7 @@ import { requestBrowserLocation } from './utils/geo.js';
 const DEFAULT_FILTERS = {
   q: '',
   connector: 'All',
+  vehicleType: 'All',
   minPower: 0,
   maxPrice: 400,
   instantBook: false,
@@ -84,6 +85,7 @@ export default function App() {
         const res = await api.getChargers({
           q: currentFilters.q,
           connector: currentFilters.connector,
+          vehicleType: currentFilters.vehicleType !== 'All' ? currentFilters.vehicleType : '',
           minPower: currentFilters.minPower,
           maxPrice: currentFilters.maxPrice,
           instantBook: currentFilters.instantBook ? 'true' : '',

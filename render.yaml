@@ -23,3 +23,9 @@ services:
         sync: false # Optional: from https://resend.com/api-keys
       - key: EMAIL_FROM
         value: "ChargeBnB <onboarding@resend.dev>"
+      - key: RAZORPAY_KEY_ID
+        sync: false # Optional: rzp_test_... or rzp_live_...
+      - key: RAZORPAY_KEY_SECRET
+        sync: false # Optional: keep strictly secret
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false # Optional: webhook signing secret

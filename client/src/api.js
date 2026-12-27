@@ -121,6 +121,18 @@ export const api = {
       body: JSON.stringify(payload),
     });
   },
+  createPaymentOrder(payload) {
+    return request('/payments/create-order', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  verifyPayment(payload) {
+    return request('/payments/verify', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
   cancelBooking(id) {
     return request(`/bookings/${id}/cancel`, {
       method: 'POST',

@@ -17,4 +17,10 @@ export const config = {
   trustProxy: process.env.TRUST_PROXY === 'true' || isProd,
   resendApiKey: process.env.RESEND_API_KEY || '',
   emailFrom: process.env.EMAIL_FROM || 'ChargeBnB <onboarding@resend.dev>',
+  razorpayKeyId: process.env.RAZORPAY_KEY_ID || '',
+  razorpayKeySecret: process.env.RAZORPAY_KEY_SECRET || '',
+  razorpayWebhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET || '',
+  get razorpayEnabled() {
+    return Boolean(this.razorpayKeyId && this.razorpayKeySecret);
+  },
 };

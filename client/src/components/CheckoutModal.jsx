@@ -11,8 +11,10 @@ import {
   Loader2,
   Calendar,
   Zap,
+  Lock,
 } from 'lucide-react';
 import { api } from '../api.js';
+import { loadRazorpayScript } from '../utils/razorpay.js';
 import {
   calculateLocalPricing,
   formatDateLabel,
@@ -31,20 +33,27 @@ const PAYMENT_METHODS = [
   {
     id: 'card',
     label: 'Credit / Debit Card',
-    detail: 'Visa •••• 4242 (Mock)',
+    detail: 'Visa •••• 4242 (Demo)',
     value: 'Visa •••• 4242',
     icon: CreditCard,
   },
   {
     id: 'wallet',
     label: 'ChargeBnB Wallet',
-    detail: 'Balance: ₹2,450',
+    detail: 'Balance: ₹2,450 (Demo)',
     value: 'ChargeBnB Wallet',
     icon: Wallet,
   },
 ];
 
-export default function CheckoutModal({ bookingDraft, currentUser, onBack, onClose, onSuccess }) {
+export default function CheckoutModal({
+  bookingDraft,
+  currentUser,
+  paymentsConfigured = false,
+  onBack,
+  onClose,
+  onSuccess,
+}) {
   const { charger, date, startHour, durationHours } = bookingDraft;
 
   const [driverName, setDriverName] = useState(currentUser?.name || '');
@@ -86,7 +95,10 @@ export default function CheckoutModal({ bookingDraft, currentUser, onBack, onClo
     });
     if (test.promoCode) {
       setAppliedPromo(test.promoCode);
-      setPromoFeedback({ ok: true, msg: `Applied ${test.promoCode}! Saved ${formatINR(test.discount)}.` });
+      setPromoFeedback({
+        ok: true,
+        msg: `Applied ${test.promoCode}! Saved ${formatINR(test.discount)}.`,
+      });
     } else {
       setAppliedPromo('');
       setPromoFeedback({ ok: false, msg: 'Try CHARGE10, FIRSTEV, or GREEN50' });
@@ -98,24 +110,79 @@ export default function CheckoutModal({ bookingDraft, currentUser, onBack, onClo
     setError('');
     setSubmitting(true);
 
-    const methodObj = PAYMENT_METHODS.find((m) => m.id === paymentId);
-    const paymentMethod =
-      paymentId === 'upi' && upiId.trim() ? `UPI •••• ${upiId.trim()}` : methodObj?.value || 'UPI';
+    const baseDraft = {
+      chargerId: charger.id,
+      date,
+      startHour,
+      durationHours,
+      driverName,
+      driverEmail,
+      vehicleModel,
+      promoCode: appliedPromo,
+    };
 
     try {
-      // Simulate brief payment gateway confirmation delay
-      await new Promise((r) => setTimeout(r, 900));
+      // Check server mode & optionally create a real Razorpay order
+      const orderRes = await api.createPaymentOrder(baseDraft);
+
+      if (orderRes.mode === 'razorpay') {
+        const loaded = await loadRazorpayScript();
+        if (!loaded || !window.Razorpay) {
+          throw new Error('Could not load Razorpay Checkout. Check your internet connection.');
+        }
+
+        await new Promise((resolve, reject) => {
+          const rzp = new window.Razorpay({
+            key: orderRes.keyId,
+            amount: orderRes.amount,
+            currency: orderRes.currency || 'INR',
+            name: 'ChargeBnB',
+            description: `${charger.title} · ${durationHours} hr (${charger.connectorType})`,
+            order_id: orderRes.orderId,
+            prefill: {
+              name: driverName,
+              email: driverEmail,
+              contact: currentUser?.phone || '',
+            },
+            theme: { color: '#059669' },
+            handler: async (response) => {
+              try {
+                const verified = await api.verifyPayment({
+                  razorpay_order_id: response.razorpay_order_id,
+                  razorpay_payment_id: response.razorpay_payment_id,
+                  razorpay_signature: response.razorpay_signature,
+                  bookingDraft: baseDraft,
+                });
+                onSuccess(verified.booking, Boolean(verified.emailConfigured));
+                resolve();
+              } catch (err) {
+                reject(err);
+              }
+            },
+            modal: {
+              ondismiss: () => reject(new Error('Payment cancelled. Your slot was not reserved.')),
+            },
+          });
+
+          rzp.on('payment.failed', (resp) => {
+            reject(new Error(resp?.error?.description || 'Payment failed. Please try again.'));
+          });
+
+          rzp.open();
+        });
+        return;
+      }
+
+      // Automatic mock fallback when Razorpay keys are not yet configured
+      const methodObj = PAYMENT_METHODS.find((m) => m.id === paymentId);
+      const paymentMethod =
+        paymentId === 'upi' && upiId.trim() ? `UPI •••• ${upiId.trim()}` : methodObj?.value || 'UPI';
+
+      await new Promise((r) => setTimeout(r, 800));
 
       const res = await api.createBooking({
-        chargerId: charger.id,
-        date,
-        startHour,
-        durationHours,
-        driverName,
-        driverEmail,
-        vehicleModel,
+        ...baseDraft,
         paymentMethod,
-        promoCode: appliedPromo,
       });
 
       onSuccess(res.booking, Boolean(res.emailConfigured));
@@ -147,8 +214,14 @@ export default function CheckoutModal({ bookingDraft, currentUser, onBack, onClo
               <ArrowLeft className="w-5 h-5" />
             </button>
             <div>
-              <h2 className="text-lg font-extrabold text-slate-900">Confirm & Pay (Demo)</h2>
-              <p className="text-xs text-slate-500">Mock checkout — no real money is charged</p>
+              <h2 className="text-lg font-extrabold text-slate-900">
+                {paymentsConfigured ? 'Secure Checkout · Razorpay' : 'Confirm & Pay (Demo Mode)'}
+              </h2>
+              <p className="text-xs text-slate-500">
+                {paymentsConfigured
+                  ? 'UPI, Cards, Netbanking & Wallets — verified by HMAC signature'
+                  : 'Mock checkout active — add Razorpay keys on Render to accept real payments'}
+              </p>
             </div>
           </div>
           <button
@@ -162,7 +235,10 @@ export default function CheckoutModal({ bookingDraft, currentUser, onBack, onClo
         </div>
 
         {/* Form body */}
-        <form onSubmit={handlePay} className="overflow-y-auto custom-scroll p-5 sm:p-6 grid grid-cols-1 md:grid-cols-12 gap-6">
+        <form
+          onSubmit={handlePay}
+          className="overflow-y-auto custom-scroll p-5 sm:p-6 grid grid-cols-1 md:grid-cols-12 gap-6"
+        >
           {/* Left: Driver & Payment Details */}
           <div className="md:col-span-7 space-y-5">
             <div className="space-y-3">
@@ -196,68 +272,91 @@ export default function CheckoutModal({ bookingDraft, currentUser, onBack, onClo
                   required
                   value={vehicleModel}
                   onChange={(e) => setVehicleModel(e.target.value)}
-                  placeholder="e.g., Hyundai Ioniq 5, Tata Nexon EV, Ather 450X"
+                  placeholder="e.g., Vida V2, Ather 450X, Ola S1, Tata Nexon EV"
                   className="mt-1 w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
                 />
               </div>
             </div>
 
-            {/* Payment Method */}
-            <div className="space-y-2.5">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                Payment Method
-              </h3>
-              <div className="space-y-2">
-                {PAYMENT_METHODS.map((m) => {
-                  const Icon = m.icon;
-                  const active = paymentId === m.id;
-                  return (
-                    <div
-                      key={m.id}
-                      onClick={() => setPaymentId(m.id)}
-                      className={`p-3 rounded-xl border transition-all cursor-pointer flex items-center justify-between ${
-                        active
-                          ? 'border-emerald-500 bg-emerald-50/40 ring-1 ring-emerald-500/30'
-                          : 'border-slate-200 hover:border-slate-300'
-                      }`}
+            {/* Payment section */}
+            {paymentsConfigured ? (
+              <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-2.5">
+                <div className="flex items-center gap-2 text-sm font-extrabold text-emerald-800">
+                  <Lock className="w-4 h-4 text-emerald-600" />
+                  <span>Protected by Razorpay Checkout</span>
+                </div>
+                <p className="text-xs text-emerald-700 leading-relaxed">
+                  Click below to open Razorpay's encrypted payment popup and pay with{' '}
+                  <strong>UPI (GPay / PhonePe / Paytm), Cards, Netbanking, or Wallets</strong>.
+                </p>
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {['UPI', 'Visa / Mastercard', 'RuPay', 'Netbanking', 'Wallets'].map((label) => (
+                    <span
+                      key={label}
+                      className="px-2 py-0.5 rounded-full bg-white border border-emerald-200 text-[10px] font-bold text-emerald-700"
                     >
-                      <div className="flex items-center gap-3">
-                        <div
-                          className={`p-2 rounded-lg ${
-                            active ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600'
-                          }`}
-                        >
-                          <Icon className="w-4 h-4" />
-                        </div>
-                        <div>
-                          <div className="text-sm font-bold text-slate-900">{m.label}</div>
-                          <div className="text-xs text-slate-500">{m.detail}</div>
-                        </div>
-                      </div>
+                      {label}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                  Payment Method (Demo Fallback)
+                </h3>
+                <div className="space-y-2">
+                  {PAYMENT_METHODS.map((m) => {
+                    const Icon = m.icon;
+                    const active = paymentId === m.id;
+                    return (
                       <div
-                        className={`w-4 h-4 rounded-full border-2 flex items-center justify-center ${
-                          active ? 'border-emerald-600' : 'border-slate-300'
+                        key={m.id}
+                        onClick={() => setPaymentId(m.id)}
+                        className={`p-3 rounded-xl border transition-all cursor-pointer flex items-center justify-between ${
+                          active
+                            ? 'border-emerald-500 bg-emerald-50/40 ring-1 ring-emerald-500/30'
+                            : 'border-slate-200 hover:border-slate-300'
                         }`}
                       >
-                        {active && <div className="w-2 h-2 rounded-full bg-emerald-600" />}
+                        <div className="flex items-center gap-3">
+                          <div
+                            className={`p-2 rounded-lg ${
+                              active ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600'
+                            }`}
+                          >
+                            <Icon className="w-4 h-4" />
+                          </div>
+                          <div>
+                            <div className="text-sm font-bold text-slate-900">{m.label}</div>
+                            <div className="text-xs text-slate-500">{m.detail}</div>
+                          </div>
+                        </div>
+                        <div
+                          className={`w-4 h-4 rounded-full border-2 flex items-center justify-center ${
+                            active ? 'border-emerald-600' : 'border-slate-300'
+                          }`}
+                        >
+                          {active && <div className="w-2 h-2 rounded-full bg-emerald-600" />}
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {paymentId === 'upi' && (
-                <div className="pt-1">
-                  <label className="text-xs font-semibold text-slate-600">UPI ID (mock)</label>
-                  <input
-                    value={upiId}
-                    onChange={(e) => setUpiId(e.target.value)}
-                    placeholder="name@okaxis"
-                    className="mt-1 w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
-                  />
+                    );
+                  })}
                 </div>
-              )}
-            </div>
+
+                {paymentId === 'upi' && (
+                  <div className="pt-1">
+                    <label className="text-xs font-semibold text-slate-600">UPI ID (demo)</label>
+                    <input
+                      value={upiId}
+                      onChange={(e) => setUpiId(e.target.value)}
+                      placeholder="name@okaxis"
+                      className="mt-1 w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
+                    />
+                  </div>
+                )}
+              </div>
+            )}
 
             {error && (
               <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700">
@@ -273,12 +372,14 @@ export default function CheckoutModal({ bookingDraft, currentUser, onBack, onClo
               {submitting ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  Processing mock payment…
+                  {paymentsConfigured ? 'Waiting for Razorpay…' : 'Processing demo payment…'}
                 </>
               ) : (
                 <>
                   <ShieldCheck className="w-4 h-4" />
-                  Pay {formatINR(pricing.total)} & Confirm Booking
+                  {paymentsConfigured
+                    ? `Pay ${formatINR(pricing.total)} securely with Razorpay`
+                    : `Pay ${formatINR(pricing.total)} & Confirm Booking`}
                 </>
               )}
             </button>

@@ -52,6 +52,7 @@ export default function App() {
   const [currentUser, setCurrentUser] = useState(null);
   const [authReady, setAuthReady] = useState(false);
   const [demoMode, setDemoMode] = useState(false);
+  const [paymentsConfigured, setPaymentsConfigured] = useState(false);
   const [authModal, setAuthModal] = useState(null); // { mode, reason }
   const [pendingAction, setPendingAction] = useState(null);
   const [showProfileModal, setShowProfileModal] = useState(false);
@@ -127,8 +128,14 @@ export default function App() {
   useEffect(() => {
     api
       .health()
-      .then((h) => setDemoMode(Boolean(h.demoMode)))
-      .catch(() => setDemoMode(false));
+      .then((h) => {
+        setDemoMode(Boolean(h.demoMode));
+        setPaymentsConfigured(Boolean(h.paymentsConfigured));
+      })
+      .catch(() => {
+        setDemoMode(false);
+        setPaymentsConfigured(false);
+      });
 
     api
       .getMe()
@@ -302,8 +309,12 @@ export default function App() {
 
   const handleCancelBooking = async (bookingId) => {
     try {
-      await api.cancelBooking(bookingId);
-      showToast(`Booking ${bookingId} cancelled. Slot released.`);
+      const res = await api.cancelBooking(bookingId);
+      showToast(
+        res.refunded
+          ? `Booking ${bookingId} cancelled & Razorpay refund initiated (${res.refundId}).`
+          : `Booking ${bookingId} cancelled. Slot released.`
+      );
       await fetchPrivateData();
     } catch (err) {
       showToast(err.message || 'Could not cancel booking', 'error');
@@ -566,6 +577,7 @@ export default function App() {
         <CheckoutModal
           bookingDraft={bookingDraft}
           currentUser={currentUser}
+          paymentsConfigured={paymentsConfigured}
           onBack={() => setBookingDraft(null)}
           onClose={() => {
             setBookingDraft(null);

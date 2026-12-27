@@ -76,6 +76,9 @@ npm run dev        # Run API (3001) + Vite frontend (5173)
 | `ALLOW_DEMO_RESET` | No | Keep `false` in production so `POST /api/reset` stays blocked (`403`) |
 | `RESEND_API_KEY` | Optional | Resend API key for automated emails & receipts |
 | `EMAIL_FROM` | Optional | Sender address (default: `ChargeBnB <onboarding@resend.dev>`) |
+| `RAZORPAY_KEY_ID` | Optional | Razorpay key ID (`rzp_test_...` or `rzp_live_...`); falls back to mock checkout if unset |
+| `RAZORPAY_KEY_SECRET` | Optional | Razorpay key secret (strictly server-side for order creation, HMAC verification & refunds) |
+| `RAZORPAY_WEBHOOK_SECRET` | Optional | Secret for verifying `POST /api/payments/webhook` signatures |
 
 ### Client (`client/.env` or Docker build arg)
 | Variable | Description |
@@ -107,7 +110,8 @@ Or deploy in one click on **Render** using the included [`render.yaml`](render.y
 ---
 
 ## Roadmap
-- Real payments & host split payouts (**Razorpay Route** / **Stripe Connect**)
+- ~~Real payments (**Razorpay** checkout, HMAC verification & auto-refunds)~~ — built! Add `RAZORPAY_KEY_ID` & `RAZORPAY_KEY_SECRET` to activate.
+- Host split payouts (**Razorpay Route** / **Stripe Connect**)
 - Forgot / reset password & email verification flows
 - Driver ↔ Host in-app messaging
 - Smart wallbox live status & metered kWh billing (**OCPP 1.6J/2.0.1**)

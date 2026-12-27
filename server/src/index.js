@@ -16,6 +16,13 @@ import {
   sendWelcomeEmail,
 } from './email.js';
 import {
+  createRazorpayOrder,
+  fetchRazorpayOrder,
+  refundRazorpayPayment,
+  verifyRazorpaySignature,
+  verifyWebhookSignature,
+} from './payments.js';
+import {
   clearSessionCookie,
   createSessionRecord,
   extractToken,
@@ -54,7 +61,8 @@ app.use(
     contentSecurityPolicy: {
       directives: {
         defaultSrc: ["'self'"],
-        scriptSrc: ["'self'", "'unsafe-inline'"],
+        scriptSrc: ["'self'", "'unsafe-inline'", 'https://checkout.razorpay.com'],
+        frameSrc: ["'self'", 'https://api.razorpay.com', 'https://checkout.razorpay.com'],
         styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
         fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
         imgSrc: [
@@ -65,7 +73,7 @@ app.use(
           'https://*.tile.openstreetmap.org',
           'https://server.arcgisonline.com',
         ],
-        connectSrc: ["'self'"],
+        connectSrc: ["'self'", 'https://api.razorpay.com', 'https://lumberjack.razorpay.com'],
       },
     },
   })
@@ -119,6 +127,9 @@ function detectImageMime(buffer) {
 const photoUploadParser = express.json({ limit: '4mb' });
 
 app.use((req, res, next) => {
+  if (req.method === 'POST' && req.path === '/api/payments/webhook') {
+    return express.raw({ type: 'application/json', limit: '512kb' })(req, res, next);
+  }
   if (req.method === 'POST' && /^\/api\/chargers\/[^/]+\/photos\/?$/.test(req.path)) {
     return photoUploadParser(req, res, next);
   }
@@ -356,6 +367,8 @@ app.get(
       database: 'connected',
       demoMode: config.allowDemoReset,
       emailConfigured: Boolean(config.resendApiKey),
+      paymentsConfigured: config.razorpayEnabled,
+      paymentProvider: config.razorpayEnabled ? 'razorpay' : 'mock',
       time: new Date().toISOString(),
     });
   })
@@ -1051,6 +1064,257 @@ app.delete(
 );
 
 // ========================
+// PAYMENT ROUTES (RAZORPAY)
+// ========================
+
+app.post(
+  '/api/payments/create-order',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const check = validate(createBookingSchema, req.body);
+    if (!check.ok) {
+      return res.status(400).json({ error: check.error, details: check.details });
+    }
+    const { chargerId, date, startHour, durationHours, promoCode } = check.data;
+
+    const charger = await prisma.charger.findUnique({ where: { id: chargerId } });
+    if (!charger) {
+      return res.status(404).json({ error: 'Charger not found.' });
+    }
+    if (!charger.active) {
+      return res.status(409).json({ error: 'This charger is currently paused by the host.' });
+    }
+
+    const sameDayBookings = await prisma.booking.findMany({
+      where: { chargerId: charger.id, date, status: { not: 'cancelled' } },
+    });
+    const conflict = sameDayBookings.find((b) =>
+      hasOverlap(b, { date, startHour, durationHours })
+    );
+    if (conflict) {
+      return res.status(409).json({
+        error: `That time slot overlaps with an existing reservation (${conflict.startHour}:00–${
+          conflict.startHour + conflict.durationHours
+        }:00). Please pick another slot.`,
+      });
+    }
+
+    const pricing = computePricing({
+      pricePerHour: charger.pricePerHour,
+      durationHours,
+      powerKw: charger.powerKw,
+      promoCode,
+    });
+
+    if (!config.razorpayEnabled) {
+      return res.json({ mode: 'mock', pricing });
+    }
+
+    const amountPaise = Math.round(pricing.total * 100);
+    const receipt = `cb_${Date.now().toString(36)}`;
+    const order = await createRazorpayOrder({
+      amountPaise,
+      receipt,
+      notes: {
+        chargerId: charger.id,
+        date,
+        startHour: String(startHour),
+        durationHours: String(durationHours),
+        userId: req.user.id,
+      },
+    });
+
+    res.json({
+      mode: 'razorpay',
+      orderId: order.id,
+      amount: order.amount,
+      currency: order.currency,
+      keyId: config.razorpayKeyId,
+      pricing,
+    });
+  })
+);
+
+app.post(
+  '/api/payments/verify',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    if (!config.razorpayEnabled) {
+      return res.status(400).json({ error: 'Razorpay is not configured on this server.' });
+    }
+
+    const { razorpay_order_id, razorpay_payment_id, razorpay_signature, bookingDraft } =
+      req.body || {};
+
+    if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
+      return res.status(400).json({ error: 'Missing Razorpay payment confirmation fields.' });
+    }
+
+    // 1. Cryptographic HMAC-SHA256 verification
+    const validSig = verifyRazorpaySignature({
+      orderId: razorpay_order_id,
+      paymentId: razorpay_payment_id,
+      signature: razorpay_signature,
+    });
+    if (!validSig) {
+      return res.status(400).json({ error: 'Invalid payment signature. Verification failed.' });
+    }
+
+    const check = validate(createBookingSchema, bookingDraft);
+    if (!check.ok) {
+      return res.status(400).json({ error: check.error, details: check.details });
+    }
+    const {
+      chargerId,
+      date,
+      startHour,
+      durationHours,
+      driverName,
+      driverEmail,
+      vehicleModel,
+      promoCode,
+    } = check.data;
+
+    // 2. Prevent replay / reuse of a payment ID
+    const existingTxn = await prisma.booking.findFirst({
+      where: { transactionId: String(razorpay_payment_id) },
+    });
+    if (existingTxn) {
+      return res.status(409).json({ error: 'This payment has already been used for a booking.' });
+    }
+
+    // 3. Recompute server-side amount & cross-check against Razorpay order
+    const chargerCheck = await prisma.charger.findUnique({ where: { id: chargerId } });
+    if (!chargerCheck) {
+      return res.status(404).json({ error: 'Charger not found.' });
+    }
+    const pricing = computePricing({
+      pricePerHour: chargerCheck.pricePerHour,
+      durationHours,
+      powerKw: chargerCheck.powerKw,
+      promoCode,
+    });
+    const expectedPaise = Math.round(pricing.total * 100);
+    const order = await fetchRazorpayOrder(razorpay_order_id);
+    if (Number(order.amount) !== expectedPaise) {
+      return res.status(400).json({ error: 'Payment amount mismatch. Please contact support.' });
+    }
+
+    // 4. Atomically verify slot & insert booking
+    const result = await prisma.$transaction(async (tx) => {
+      const charger = await tx.charger.findUnique({ where: { id: chargerId } });
+      if (!charger || !charger.active) {
+        return { errorStatus: 409, error: 'Charger is no longer available.' };
+      }
+      const sameDayBookings = await tx.booking.findMany({
+        where: { chargerId: charger.id, date, status: { not: 'cancelled' } },
+      });
+      const conflict = sameDayBookings.find((b) =>
+        hasOverlap(b, { date, startHour, durationHours })
+      );
+      if (conflict) {
+        return {
+          errorStatus: 409,
+          error: 'Slot was just booked by someone else. Your payment will be refunded automatically.',
+          shouldRefund: true,
+        };
+      }
+
+      const initialStatus = charger.instantBook ? 'confirmed' : 'pending';
+      const booking = await tx.booking.create({
+        data: {
+          id: generateBookingId(),
+          chargerId: charger.id,
+          chargerTitle: charger.title,
+          neighborhood: charger.neighborhood,
+          address: charger.address,
+          hostId: charger.hostId,
+          hostName: charger.hostName,
+          driverId: req.user.id,
+          driverName: driverName || req.user.name,
+          driverEmail: driverEmail || req.user.email,
+          vehicleModel: vehicleModel || req.user.vehicleModel || 'EV',
+          connectorType: charger.connectorType,
+          powerKw: charger.powerKw,
+          date,
+          startHour,
+          durationHours,
+          estimatedKwh: pricing.estimatedKwh,
+          pricePerHour: charger.pricePerHour,
+          subtotal: pricing.subtotal,
+          discount: pricing.discount,
+          promoCode: pricing.promoCode,
+          serviceFee: pricing.serviceFee,
+          gst: pricing.gst,
+          total: pricing.total,
+          paymentMethod: 'Razorpay (UPI / Card / Netbanking)',
+          transactionId: String(razorpay_payment_id),
+          gatePin: charger.gatePin || generatePin(),
+          accessInstructions: charger.accessInstructions,
+          status: initialStatus,
+        },
+      });
+      return { booking };
+    });
+
+    if (result.error) {
+      if (result.shouldRefund) {
+        await refundRazorpayPayment(razorpay_payment_id, expectedPaise);
+      }
+      return res.status(result.errorStatus).json({ error: result.error });
+    }
+
+    const rawFormatted = formatBooking(result.booking);
+    if (rawFormatted.status === 'confirmed') {
+      sendBookingConfirmationEmail(rawFormatted).catch(() => {});
+    }
+    prisma.user
+      .findUnique({ where: { id: rawFormatted.hostId }, select: { email: true, name: true } })
+      .then((host) => {
+        if (host?.email) {
+          sendHostReservationEmail({
+            booking: rawFormatted,
+            hostEmail: host.email,
+            hostName: host.name,
+          }).catch(() => {});
+        }
+      })
+      .catch(() => {});
+
+    res.status(201).json({
+      booking: maskPendingBookingForViewer(rawFormatted, req.user.id),
+      emailConfigured: Boolean(config.resendApiKey),
+      paymentProvider: 'razorpay',
+    });
+  })
+);
+
+app.post('/api/payments/webhook', (req, res) => {
+  const sig = req.headers['x-razorpay-signature'];
+  const rawBody = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : '';
+  if (!config.razorpayWebhookSecret) {
+    return res.status(200).json({ received: true, verified: false });
+  }
+  if (!verifyWebhookSignature(rawBody, sig)) {
+    return res.status(400).json({ error: 'Invalid webhook signature.' });
+  }
+  try {
+    const event = JSON.parse(rawBody);
+    console.log(
+      JSON.stringify({
+        ts: new Date().toISOString(),
+        level: 'info',
+        event: 'razorpay_webhook',
+        type: event?.event,
+      })
+    );
+  } catch {
+    // ignore malformed event payload log
+  }
+  res.json({ received: true, verified: true });
+});
+
+// ========================
 // BOOKING ROUTES
 // ========================
 
@@ -1242,6 +1506,11 @@ app.post(
       data: { status: 'cancelled', cancelledAt: new Date() },
     });
     const formatted = formatBooking(updated);
+    // Automatically refund if paid through Razorpay
+    const refund = await refundRazorpayPayment(
+      formatted.transactionId,
+      Math.round(Number(formatted.total) * 100)
+    );
     sendCancellationEmail({
       booking: formatted,
       recipientEmail: formatted.driverEmail,
@@ -1260,7 +1529,7 @@ app.post(
       })
       .catch(() => {});
 
-    res.json({ booking: formatted });
+    res.json({ booking: formatted, refunded: Boolean(refund?.refunded), refundId: refund?.refundId || null });
   })
 );
 

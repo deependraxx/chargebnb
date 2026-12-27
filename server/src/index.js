@@ -1185,22 +1185,32 @@ app.post(
     }
 
     const amountPaise = Math.round(pricing.total * 100);
+    if (!Number.isFinite(amountPaise) || amountPaise < 100) {
+      return res.status(400).json({ error: 'Minimum payment amount is ₹1 (100 paise).' });
+    }
     const receipt = `cb_${Date.now().toString(36)}`;
-    const order = await createRazorpayOrder({
-      amountPaise,
-      receipt,
-      notes: {
-        chargerId: charger.id,
-        date,
-        startHour: String(startHour),
-        durationHours: String(durationHours),
-        userId: req.user.id,
-      },
-    });
+    let order;
+    try {
+      order = await createRazorpayOrder({
+        amountPaise,
+        receipt,
+        notes: {
+          chargerId: charger.id,
+          date,
+          startHour: String(startHour),
+          durationHours: String(durationHours),
+          userId: req.user.id,
+        },
+      });
+    } catch (err) {
+      const msg = err?.error?.description || err?.message || 'Failed to create Razorpay order.';
+      return res.status(500).json({ error: msg });
+    }
 
     res.json({
       mode: 'razorpay',
       orderId: order.id,
+      order_id: order.id,
       amount: order.amount,
       currency: order.currency,
       keyId: config.razorpayKeyId,

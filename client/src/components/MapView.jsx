@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import L from 'leaflet';
-import { Crosshair, Zap, LocateFixed, Loader2 } from 'lucide-react';
+import { Crosshair, LocateFixed, Loader2 } from 'lucide-react';
 import { formatINR } from '../utils/pricing.js';
 
 const BENGALURU_CENTER = [12.953, 77.641];
@@ -156,7 +156,7 @@ export default function MapView({
         className: 'chargebnb-pin-wrapper',
         html: `<div class="chargebnb-pin ${isActive ? 'active' : ''} ${
           charger.availableNow ? '' : 'unavailable'
-        }"><span>⚡</span><span>${formatINR(charger.pricePerHour)}</span></div>`,
+        }">${formatINR(charger.pricePerHour)}</div>`,
         iconSize: [0, 0],
         iconAnchor: [0, 0],
       });
@@ -251,45 +251,26 @@ export default function MapView({
         style={{ minHeight: '420px' }}
       />
 
-      {/* Overlay header pill */}
+      {/* Minimal Overlay Pill */}
       {!pickMode ? (
-        <div className="absolute top-3 left-3 z-[400] flex items-center gap-2">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/95 backdrop-blur shadow-md border border-slate-200/80 text-xs font-semibold text-slate-800">
-            <Zap className="w-3.5 h-3.5 text-emerald-600 fill-emerald-600" />
-            <span>{chargers.length} chargers on map</span>
+        <div className="absolute top-3 left-3 z-[400] flex items-center gap-1.5">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/95 backdrop-blur shadow-xs border border-slate-200/80 text-xs font-medium text-slate-800">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+            <span>{chargers.length} spots</span>
           </div>
           {userLocation && (
-            <div className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-blue-600 text-white shadow-md text-[11px] font-bold">
-              <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
-              Live GPS
+            <div className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white/95 text-emerald-700 border border-emerald-200 shadow-xs text-[11px] font-medium">
+              GPS
             </div>
           )}
         </div>
       ) : (
-        <div className="absolute top-3 left-3 z-[400] px-3 py-1.5 rounded-full bg-slate-900/90 text-white text-xs font-medium shadow">
-          Click map or drag pin to place charger location
+        <div className="absolute top-3 left-3 z-[400] px-3 py-1.5 rounded-full bg-slate-900/85 text-white text-xs font-medium shadow">
+          Click map or drag pin
         </div>
       )}
 
-      {/* Legend */}
-      {!pickMode && (
-        <div className="absolute bottom-4 left-3 z-[400] hidden sm:flex items-center gap-3 px-3 py-1.5 rounded-full bg-white/95 backdrop-blur shadow border border-slate-200/80 text-[11px] font-medium text-slate-600">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-white ring-1 ring-slate-400" />
-            Available
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-600" />
-            Selected
-          </span>
-          {userLocation && (
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-blue-600" />
-              You
-            </span>
-          )}
-        </div>
-      )}
+      {/* Legend removed for cleaner map — pins already convey availability */}
 
       {/* Top-right map action buttons */}
       <div className="absolute top-3 right-3 z-[400] flex flex-col gap-2">
@@ -308,9 +289,9 @@ export default function MapView({
             onClick={onLocateUser}
             disabled={locating}
             title={userLocation ? 'Refresh live location' : 'Center on my location'}
-            className={`p-2 rounded-full shadow-md border transition-colors ${
+            className={`p-2 rounded-full shadow-xs border transition-colors ${
               userLocation
-                ? 'bg-blue-600 text-white border-blue-600 hover:bg-blue-700'
+                ? 'bg-emerald-600 text-white border-emerald-600 hover:bg-emerald-700'
                 : 'bg-white/95 hover:bg-white text-slate-700 border-slate-200/80'
             }`}
           >

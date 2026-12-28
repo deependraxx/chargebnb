@@ -55,7 +55,7 @@ export default function App() {
       localStorage.setItem('chargebnb-theme', theme);
     } catch {}
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', isDark ? '#0b1120' : '#059669');
+    if (meta) meta.setAttribute('content', isDark ? '#0a0a0b' : '#ffffff');
   }, [theme]);
 
   const toggleTheme = () => setTheme((t) => (t === 'dark' ? 'light' : 'dark'));
@@ -513,7 +513,7 @@ export default function App() {
                   viewMode === 'list' ? 'hidden lg:block' : 'block'
                 }`}
               >
-                <div className="sticky top-[182px] h-[calc(100vh-210px)] lg:h-[calc(100vh-182px)] min-h-[480px] border-l border-slate-200/80">
+                <div className="sticky top-[156px] h-[calc(100vh-190px)] lg:h-[calc(100vh-156px)] min-h-[480px] border-l border-slate-200/80">
                   <MapView
                     chargers={chargers}
                     activeChargerId={activeChargerId}

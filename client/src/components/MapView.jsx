@@ -172,13 +172,15 @@ export default function MapView({
         onSelectCharger?.(charger);
       });
 
-      const distLabel = charger.distanceIsLive ? ` · ${charger.distanceKm} km away` : '';
+      const distLabel = charger.distanceIsLive ? ` · ${charger.distanceKm} km` : '';
       marker.bindTooltip(
-        `<div style="font-size:12px;line-height:1.3;padding:2px 4px;">
-          <div style="font-weight:700;color:#0f172a;">${charger.neighborhood}${distLabel}</div>
-          <div style="color:#059669;font-weight:600;">${charger.connectorType} · ${charger.powerKw} kW</div>
-        </div>`,
-        { direction: 'top', offset: [0, -18], opacity: 0.96 }
+        `${charger.neighborhood} · ${charger.powerKw} kW${distLabel}`,
+        {
+          className: 'chargebnb-tooltip',
+          direction: 'top',
+          offset: [0, -16],
+          opacity: 1,
+        }
       );
 
       marker.addTo(layer);
@@ -244,7 +246,7 @@ export default function MapView({
   };
 
   return (
-    <div className="relative w-full h-full min-h-[420px] bg-[#e9f1ee] overflow-hidden">
+    <div className="relative w-full h-full min-h-[420px] bg-slate-100 overflow-hidden">
       <div
         ref={mapContainerRef}
         className="w-full h-full z-0"
@@ -253,34 +255,29 @@ export default function MapView({
 
       {/* Minimal Overlay Pill */}
       {!pickMode ? (
-        <div className="absolute top-3 left-3 z-[400] flex items-center gap-1.5">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/95 backdrop-blur shadow-xs border border-slate-200/80 text-xs font-medium text-slate-800">
+        <div className="absolute top-3.5 left-3.5 z-[400] flex items-center gap-1.5">
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/90 backdrop-blur-md shadow-xs border border-slate-200/80 text-[11px] font-medium text-slate-700 tabular-nums">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-            <span>{chargers.length} spots</span>
+            <span>{chargers.length}</span>
+            {userLocation && <span className="text-slate-400">· GPS</span>}
           </div>
-          {userLocation && (
-            <div className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white/95 text-emerald-700 border border-emerald-200 shadow-xs text-[11px] font-medium">
-              GPS
-            </div>
-          )}
         </div>
       ) : (
-        <div className="absolute top-3 left-3 z-[400] px-3 py-1.5 rounded-full bg-slate-900/85 text-white text-xs font-medium shadow">
-          Click map or drag pin
+        <div className="absolute top-3.5 left-3.5 z-[400] px-3 py-1 rounded-full bg-slate-900/85 text-white text-[11px] font-medium backdrop-blur-md">
+          Click or drag pin
         </div>
       )}
 
-      {/* Legend removed for cleaner map — pins already convey availability */}
-
-      {/* Top-right map action buttons */}
-      <div className="absolute top-3 right-3 z-[400] flex flex-col gap-2">
+      {/* Minimal combined action pill */}
+      <div className="absolute top-3.5 right-3.5 z-[400] flex flex-col rounded-full bg-white/90 backdrop-blur-md shadow-xs border border-slate-200/80 overflow-hidden">
         <button
           type="button"
           onClick={handleRecenter}
           title="Fit all chargers"
-          className="p-2 rounded-full bg-white/95 hover:bg-white shadow-md border border-slate-200/80 text-slate-700 transition-colors"
+          aria-label="Fit all chargers"
+          className="p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 transition-colors"
         >
-          <Crosshair className="w-4 h-4" />
+          <Crosshair className="w-3.5 h-3.5" />
         </button>
 
         {!pickMode && onLocateUser && (
@@ -288,17 +285,18 @@ export default function MapView({
             type="button"
             onClick={onLocateUser}
             disabled={locating}
-            title={userLocation ? 'Refresh live location' : 'Center on my location'}
-            className={`p-2 rounded-full shadow-xs border transition-colors ${
+            title={userLocation ? 'Refresh live location' : 'My location'}
+            aria-label="My location"
+            className={`p-2 border-t border-slate-200/80 transition-colors ${
               userLocation
-                ? 'bg-emerald-600 text-white border-emerald-600 hover:bg-emerald-700'
-                : 'bg-white/95 hover:bg-white text-slate-700 border-slate-200/80'
+                ? 'text-emerald-600 bg-emerald-50/70 hover:bg-emerald-50'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
             }`}
           >
             {locating ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
             ) : (
-              <LocateFixed className="w-4 h-4" />
+              <LocateFixed className="w-3.5 h-3.5" />
             )}
           </button>
         )}

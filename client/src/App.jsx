@@ -509,11 +509,11 @@ export default function App() {
               </section>
 
               <aside
-                className={`lg:col-span-5 xl:col-span-5 ${
+                className={`lg:col-span-5 xl:col-span-5 p-3 sm:p-4 lg:p-5 lg:pl-0 ${
                   viewMode === 'list' ? 'hidden lg:block' : 'block'
                 }`}
               >
-                <div className="sticky top-[156px] h-[calc(100vh-190px)] lg:h-[calc(100vh-156px)] min-h-[480px] border-l border-slate-200/80">
+                <div className="sticky top-[168px] h-[calc(100vh-205px)] lg:h-[calc(100vh-192px)] min-h-[460px] rounded-2xl overflow-hidden border border-slate-200/80 shadow-xs">
                   <MapView
                     chargers={chargers}
                     activeChargerId={activeChargerId}

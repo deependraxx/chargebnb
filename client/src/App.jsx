@@ -70,6 +70,9 @@ export default function App() {
 
   const [chargers, setChargers] = useState([]);
   const [loadingChargers, setLoadingChargers] = useState(true);
+  const [publicStations, setPublicStations] = useState([]);
+  const [loadingPublicStations, setLoadingPublicStations] = useState(false);
+  const [stationFilter, setStationFilter] = useState('all');
   const [bookings, setBookings] = useState([]);
   const [hostData, setHostData] = useState({ chargers: [], bookings: [], stats: {} });
 
@@ -165,6 +168,53 @@ export default function App() {
     const timer = setTimeout(() => fetchChargers(filters, userLocation), 140);
     return () => clearTimeout(timer);
   }, [filters, userLocation, fetchChargers]);
+
+  // Fetch nearby public EV charging stations (OSM / Open Charge Map via cached backend proxy)
+  useEffect(() => {
+    if (activeTab !== 'explore' || stationFilter === 'hosts') return;
+
+    const anchorLat =
+      userLocation?.lat ??
+      (chargers.length > 0
+        ? chargers.reduce((sum, c) => sum + c.lat, 0) / chargers.length
+        : 26.8467);
+    const anchorLng =
+      userLocation?.lng ??
+      (chargers.length > 0
+        ? chargers.reduce((sum, c) => sum + c.lng, 0) / chargers.length
+        : 80.9462);
+    const radiusKm = userLocation && filters.radiusKm > 0 ? filters.radiusKm : 12;
+
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setLoadingPublicStations(true);
+      try {
+        const res = await api.getNearbyStations({
+          lat: anchorLat,
+          lng: anchorLng,
+          radiusKm,
+        });
+        if (!cancelled) {
+          setPublicStations(res.stations || []);
+        }
+      } catch {
+        if (!cancelled) setPublicStations([]);
+      } finally {
+        if (!cancelled) setLoadingPublicStations(false);
+      }
+    }, 260);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [
+    activeTab,
+    stationFilter,
+    userLocation,
+    filters.radiusKm,
+    chargers.length > 0 ? chargers[0].city : '',
+  ]);
 
   const handleLocateUser = async () => {
     setLocating(true);
@@ -516,6 +566,11 @@ export default function App() {
                 <div className="sticky top-[168px] h-[calc(100vh-205px)] lg:h-[calc(100vh-192px)] min-h-[460px] rounded-2xl overflow-hidden border border-slate-200/80 shadow-xs">
                   <MapView
                     chargers={chargers}
+                    publicStations={publicStations}
+                    loadingPublicStations={loadingPublicStations}
+                    stationFilter={stationFilter}
+                    onStationFilterChange={setStationFilter}
+                    onHostNearby={handleOpenNewListing}
                     activeChargerId={activeChargerId}
                     onHoverCharger={setActiveChargerId}
                     onSelectCharger={(c) => setSelectedCharger(c)}

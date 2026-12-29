@@ -178,6 +178,167 @@ html.dark .chargebnb-tooltip {
   width: 248px !important;
 }
 
+/* Minimal public EV station pins (distinct from solid host price pills) */
+.chargebnb-public-pin {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.92);
+  color: #059669;
+  font-size: 11px;
+  line-height: 1;
+  border: 1.5px solid rgba(5, 150, 105, 0.65);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+  transform: translate(-50%, -50%);
+  transition: transform 0.14s ease, background-color 0.14s ease;
+}
+
+.chargebnb-public-pin:hover {
+  transform: translate(-50%, -50%) scale(1.16);
+  background: #ecfdf5;
+}
+
+html.dark .chargebnb-public-pin {
+  background: rgba(19, 19, 22, 0.92);
+  color: #6ee7b7;
+  border-color: rgba(110, 231, 183, 0.55);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+
+html.dark .leaflet-popup-content-wrapper,
+html.dark .leaflet-popup-tip {
+  background: #131316 !important;
+  color: #f4f4f5 !important;
+  border: 1px solid #242429;
+}
+
+.chargebnb-station-popup {
+  padding: 12px 14px;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.csp-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.csp-badge {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: 9999px;
+  background: #f4f4f5;
+  color: #52525b;
+}
+
+html.dark .csp-badge {
+  background: #27272c;
+  color: #d4d4d8;
+}
+
+.csp-dist {
+  font-size: 11px;
+  font-weight: 600;
+  color: #71717a;
+  font-variant-numeric: tabular-nums;
+}
+
+.csp-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #111827;
+  line-height: 1.3;
+}
+
+html.dark .csp-title {
+  color: #f4f4f5;
+}
+
+.csp-meta {
+  font-size: 11px;
+  color: #52525b;
+}
+
+html.dark .csp-meta {
+  color: #a1a1aa;
+}
+
+.csp-spec {
+  font-size: 11px;
+  font-weight: 500;
+  color: #059669;
+}
+
+html.dark .csp-spec {
+  color: #6ee7b7;
+}
+
+.csp-address {
+  font-size: 11px;
+  color: #71717a;
+  line-height: 1.35;
+}
+
+.csp-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.csp-dir-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 11px;
+  border-radius: 9999px;
+  background: #111827;
+  color: #ffffff !important;
+  font-size: 11px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+html.dark .csp-dir-btn {
+  background: #f4f4f5;
+  color: #09090b !important;
+}
+
+.csp-host-btn {
+  padding: 6px 10px;
+  border-radius: 9999px;
+  border: 1px solid #e4e4e7;
+  background: transparent;
+  color: #52525b;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.csp-host-btn:hover {
+  color: #111827;
+  border-color: #a1a1aa;
+}
+
+html.dark .csp-host-btn {
+  border-color: #27272c;
+  color: #a1a1aa;
+}
+
+html.dark .csp-host-btn:hover {
+  color: #f4f4f5;
+  border-color: #52525b;
+}
+
 /* Live user location subtle pulsing dot */
 .chargebnb-user-dot-wrap {
   background: transparent !important;

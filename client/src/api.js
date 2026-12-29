@@ -65,6 +65,14 @@ export const api = {
   getCharger(id) {
     return request(`/chargers/${id}`);
   },
+  getNearbyStations({ lat, lng, radiusKm = 12 }) {
+    const qs = new URLSearchParams({
+      lat: String(lat),
+      lng: String(lng),
+      radiusKm: String(radiusKm),
+    }).toString();
+    return request(`/stations/nearby?${qs}`);
+  },
   createReview(chargerId, payload) {
     return request(`/chargers/${chargerId}/reviews`, {
       method: 'POST',

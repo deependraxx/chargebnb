@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { config } from './config.js';
 import { prisma, formatCharger, formatBooking } from './db.js';
 import { queryCache } from './cache.js';
+import { getNearbyPublicStations } from './stations.js';
 import { resetAndSeedDatabase } from '../prisma/seed.js';
 import {
   sendBookingConfirmationEmail,
@@ -686,6 +687,29 @@ app.get(
       totalPages: payload.totalPages,
       hasMore: payload.hasMore,
     });
+  })
+);
+
+app.get(
+  '/api/stations/nearby',
+  asyncHandler(async (req, res) => {
+    const lat = Number(req.query.lat);
+    const lng = Number(req.query.lng);
+    const radiusKm = req.query.radiusKm !== undefined ? Number(req.query.radiusKm) : 12;
+
+    if (
+      !Number.isFinite(lat) ||
+      !Number.isFinite(lng) ||
+      lat < -90 ||
+      lat > 90 ||
+      lng < -180 ||
+      lng > 180
+    ) {
+      return res.status(400).json({ error: 'Valid lat and lng query parameters are required.' });
+    }
+
+    const result = await getNearbyPublicStations({ lat, lng, radiusKm });
+    res.json(result);
   })
 );
 

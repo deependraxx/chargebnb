@@ -26,6 +26,7 @@ export const config = {
   razorpayKeyId: cleanEnv(process.env.RAZORPAY_KEY_ID),
   razorpayKeySecret: cleanEnv(process.env.RAZORPAY_KEY_SECRET),
   razorpayWebhookSecret: cleanEnv(process.env.RAZORPAY_WEBHOOK_SECRET),
+  ocmApiKey: cleanEnv(process.env.OCM_API_KEY),
   get razorpayEnabled() {
     return Boolean(this.razorpayKeyId && this.razorpayKeySecret);
   },

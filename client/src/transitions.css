@@ -1,0 +1,230 @@
+/* transitions.dev-inspired motion tokens & accessible .t-* primitives */
+
+:root {
+  --t-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --t-ease-snappy: cubic-bezier(0.16, 1, 0.3, 1);
+  --t-fast: 150ms;
+  --t-base: 260ms;
+  --t-sheet: 340ms;
+  --t-bar: 460ms;
+}
+
+/* Modal scrim backdrop */
+@keyframes tBackdropIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.t-backdrop {
+  animation: tBackdropIn var(--t-base) var(--t-ease) both;
+}
+
+/* Centered modal entrance */
+@keyframes tModalIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.t-modal {
+  animation: tModalIn var(--t-base) var(--t-ease) both;
+  will-change: transform, opacity;
+}
+
+/* Mobile bottom sheet -> Desktop centered modal */
+@keyframes tSheetUpIn {
+  from {
+    opacity: 0.75;
+    transform: translateY(100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.t-sheet-modal {
+  animation: tSheetUpIn var(--t-sheet) var(--t-ease-snappy) both;
+  will-change: transform, opacity;
+}
+
+@media (min-width: 640px) {
+  .t-sheet-modal {
+    animation: tModalIn var(--t-base) var(--t-ease) both;
+  }
+}
+
+/* Dropdown popover anchored top-right */
+@keyframes tMenuIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.t-menu {
+  transform-origin: top right;
+  animation: tMenuIn 180ms var(--t-ease-snappy) both;
+  will-change: transform, opacity;
+}
+
+/* Soft view, tab & section entrance */
+@keyframes tRevealIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.t-reveal {
+  animation: tRevealIn 260ms var(--t-ease) both;
+}
+
+.t-reveal-delay {
+  animation: tRevealIn 300ms var(--t-ease) 55ms both;
+}
+
+/* Staggered card / row entrance using inline --i index */
+.t-stagger {
+  animation: tRevealIn 280ms var(--t-ease) both;
+  animation-delay: calc(var(--i, 0) * 35ms);
+}
+
+/* Chart vertical bar grow */
+@keyframes tBarGrowY {
+  from {
+    opacity: 0.35;
+    transform: scaleY(0);
+  }
+  to {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+
+.t-bar-y {
+  transform-origin: bottom;
+  animation: tBarGrowY var(--t-bar) var(--t-ease-snappy) both;
+  animation-delay: calc(var(--i, 0) * 40ms);
+}
+
+/* Breakdown horizontal bar grow */
+@keyframes tBarGrowX {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.t-bar-x {
+  transform-origin: left;
+  animation: tBarGrowX var(--t-bar) var(--t-ease-snappy) both;
+  animation-delay: calc(var(--i, 0) * 45ms);
+}
+
+/* Toast notification slide-up (bottom-right) */
+@keyframes tToastIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.t-toast {
+  animation: tToastIn 240ms var(--t-ease-snappy) both;
+  will-change: transform, opacity;
+}
+
+/* Floating mobile Map / List pill */
+@keyframes tPillUpIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 16px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+.t-pill-up {
+  animation: tPillUpIn 280ms var(--t-ease-snappy) both;
+}
+
+/* Subtle count / badge pop */
+@keyframes tPopIn {
+  0% {
+    transform: scale(0.76);
+    opacity: 0.55;
+  }
+  70% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.t-pop {
+  animation: tPopIn 220ms var(--t-ease-snappy) both;
+}
+
+/* Tactile press feedback */
+.t-press {
+  transition: transform var(--t-fast) var(--t-ease), border-color var(--t-fast) var(--t-ease),
+    background-color var(--t-fast) var(--t-ease), color var(--t-fast) var(--t-ease),
+    box-shadow var(--t-fast) var(--t-ease);
+}
+
+.t-press:active:not(:disabled) {
+  transform: scale(0.972);
+}
+
+/* Respect reduced motion preferences */
+@media (prefers-reduced-motion: reduce) {
+  .t-backdrop,
+  .t-modal,
+  .t-sheet-modal,
+  .t-menu,
+  .t-reveal,
+  .t-reveal-delay,
+  .t-stagger,
+  .t-bar-y,
+  .t-bar-x,
+  .t-toast,
+  .t-pill-up,
+  .t-pop {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+  }
+
+  .t-press {
+    transition-duration: 0.01ms !important;
+  }
+}

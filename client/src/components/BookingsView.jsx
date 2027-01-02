@@ -57,7 +57,7 @@ export default function BookingsView({
 
   if (bookings.length === 0) {
     return (
-      <div className="max-w-2xl mx-auto px-4 py-20 text-center space-y-4">
+      <div className="t-reveal max-w-2xl mx-auto px-4 py-20 text-center space-y-4">
         <div className="w-16 h-16 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto">
           <Zap className="w-8 h-8" />
         </div>
@@ -76,7 +76,7 @@ export default function BookingsView({
   }
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+    <div className="t-reveal max-w-5xl mx-auto px-4 sm:px-6 py-8 space-y-6">
       <div className="flex items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">My Charging Bookings</h1>

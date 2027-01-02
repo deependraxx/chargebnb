@@ -124,7 +124,7 @@ export default function HostDashboard({
             type="button"
             disabled={isBusy}
             onClick={() => runAction(b.id, onApproveBooking)}
-            className="px-3 py-1.5 rounded-md bg-slate-900 hover:bg-slate-800 dark:hover:bg-zinc-200 text-white text-xs font-medium disabled:opacity-50 transition-colors"
+            className="t-press px-3 py-1.5 rounded-md bg-slate-900 hover:bg-slate-800 dark:hover:bg-zinc-200 text-white text-xs font-medium disabled:opacity-50"
           >
             Approve
           </button>
@@ -132,7 +132,7 @@ export default function HostDashboard({
             type="button"
             disabled={isBusy}
             onClick={() => runAction(b.id, onCancelBooking)}
-            className="px-2.5 py-1.5 rounded-md text-xs font-medium text-slate-500 hover:text-rose-600 hover:bg-slate-100 disabled:opacity-50 transition-colors"
+            className="t-press px-2.5 py-1.5 rounded-md text-xs font-medium text-slate-500 hover:text-rose-600 hover:bg-slate-100 disabled:opacity-50"
           >
             Decline
           </button>
@@ -146,7 +146,7 @@ export default function HostDashboard({
             type="button"
             disabled={isBusy}
             onClick={() => runAction(b.id, onCompleteBooking)}
-            className="px-3 py-1.5 rounded-md bg-slate-900 hover:bg-slate-800 dark:hover:bg-zinc-200 text-white text-xs font-medium disabled:opacity-50 transition-colors"
+            className="t-press px-3 py-1.5 rounded-md bg-slate-900 hover:bg-slate-800 dark:hover:bg-zinc-200 text-white text-xs font-medium disabled:opacity-50"
           >
             Complete
           </button>
@@ -154,7 +154,7 @@ export default function HostDashboard({
             type="button"
             disabled={isBusy}
             onClick={() => runAction(b.id, onCancelBooking)}
-            className="px-2.5 py-1.5 rounded-md text-xs font-medium text-slate-500 hover:text-rose-600 hover:bg-slate-100 disabled:opacity-50 transition-colors"
+            className="t-press px-2.5 py-1.5 rounded-md text-xs font-medium text-slate-500 hover:text-rose-600 hover:bg-slate-100 disabled:opacity-50"
           >
             Cancel
           </button>
@@ -165,7 +165,7 @@ export default function HostDashboard({
   };
 
   return (
-    <div className="w-full max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6 overflow-x-hidden">
+    <div className="t-reveal w-full max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6 overflow-x-hidden">
       {/* Header */}
       <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="min-w-0">
@@ -193,7 +193,7 @@ export default function HostDashboard({
           <button
             type="button"
             onClick={onAddListing}
-            className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 dark:hover:bg-zinc-200 text-white text-xs sm:text-sm font-medium whitespace-nowrap transition-colors"
+            className="flex-1 sm:flex-none t-press inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 dark:hover:bg-zinc-200 text-white text-xs sm:text-sm font-medium whitespace-nowrap"
           >
             <Plus className="w-4 h-4 shrink-0" /> Add charger
           </button>
@@ -202,7 +202,7 @@ export default function HostDashboard({
 
       {/* Quiet pending notice */}
       {stats.pendingCount > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-lg border border-slate-200 bg-white">
+        <div className="t-reveal flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-lg border border-slate-200 bg-white">
           <div className="flex items-center gap-2 text-xs sm:text-sm text-slate-700">
             <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
             <span>
@@ -227,7 +227,7 @@ export default function HostDashboard({
       )}
 
       {/* Single hairline-divided KPI strip */}
-      <section className="rounded-xl border border-slate-200 overflow-hidden bg-slate-200 grid grid-cols-2 lg:grid-cols-4 gap-px">
+      <section className="t-reveal-delay rounded-xl border border-slate-200 overflow-hidden bg-slate-200 grid grid-cols-2 lg:grid-cols-4 gap-px">
         {kpis.map((kpi) => (
           <div key={kpi.label} className="min-w-0 bg-white px-4 py-4 sm:px-5 sm:py-4">
             <div className="text-xs font-medium text-slate-500 truncate">{kpi.label}</div>
@@ -255,7 +255,7 @@ export default function HostDashboard({
           </div>
 
           <div className="h-36 sm:h-40 flex items-end gap-2 sm:gap-3 pt-2 border-t border-slate-100">
-            {earningsChart.map((day) => {
+            {earningsChart.map((day, idx) => {
               const heightPct =
                 day.payout > 0 ? Math.max(10, Math.round((day.payout / maxPayout) * 100)) : 3;
               return (
@@ -271,8 +271,8 @@ export default function HostDashboard({
                   </div>
                   <div className="w-full flex-1 flex items-end">
                     <div
-                      style={{ height: `${heightPct}%` }}
-                      className={`w-full rounded-t-[3px] transition-all duration-200 ${
+                      style={{ height: `${heightPct}%`, '--i': idx }}
+                      className={`t-bar-y w-full rounded-t-[3px] transition-colors duration-200 ${
                         day.payout > 0
                           ? 'bg-slate-900 dark:bg-zinc-200 group-hover:bg-slate-700 dark:group-hover:bg-zinc-50'
                           : 'bg-slate-100 dark:bg-zinc-800'
@@ -292,7 +292,7 @@ export default function HostDashboard({
             <p className="text-xs text-slate-400">Add a charger to start tracking payouts.</p>
           ) : (
             <div className="space-y-3 max-h-44 overflow-y-auto custom-scroll pr-1">
-              {chargerBreakdown.map((item) => {
+              {chargerBreakdown.map((item, idx) => {
                 const widthPct =
                   item.payout > 0 ? Math.max(4, Math.round((item.payout / maxChargerPayout) * 100)) : 0;
                 return (
@@ -305,8 +305,8 @@ export default function HostDashboard({
                     </div>
                     <div className="w-full h-1 rounded-full bg-slate-100 dark:bg-zinc-800 overflow-hidden">
                       <div
-                        style={{ width: `${widthPct}%` }}
-                        className="h-full rounded-full bg-slate-900 dark:bg-zinc-200 transition-all duration-200"
+                        style={{ width: `${widthPct}%`, '--i': Math.min(idx, 6) }}
+                        className="t-bar-x h-full rounded-full bg-slate-900 dark:bg-zinc-200"
                       />
                     </div>
                     <div className="text-[11px] text-slate-400 tabular-nums">
@@ -350,7 +350,7 @@ export default function HostDashboard({
 
       {/* Reservations Tab */}
       {activeTab === 'reservations' && (
-        <section className="space-y-4">
+        <section key="reservations" className="t-reveal space-y-4">
           <div className="flex items-center gap-4 overflow-x-auto pb-0.5 custom-scroll">
             {BOOKING_FILTERS.map((st) => {
               const active = statusFilter === st;
@@ -382,7 +382,10 @@ export default function HostDashboard({
           ) : (
             <>
               {/* Mobile hairline rows */}
-              <div className="md:hidden rounded-xl border border-slate-200 bg-white divide-y divide-slate-200 overflow-hidden">
+              <div
+                key={`m-${statusFilter}`}
+                className="t-reveal md:hidden rounded-xl border border-slate-200 bg-white divide-y divide-slate-200 overflow-hidden"
+              >
                 {displayedBookings.map((b) => (
                   <div key={b.id} className="p-4 space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
@@ -421,7 +424,10 @@ export default function HostDashboard({
               </div>
 
               {/* Desktop hairline table */}
-              <div className="hidden md:block rounded-xl border border-slate-200 bg-white overflow-hidden">
+              <div
+                key={`d-${statusFilter}`}
+                className="t-reveal hidden md:block rounded-xl border border-slate-200 bg-white overflow-hidden"
+              >
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
                     <thead className="border-b border-slate-200 text-[11px] font-medium text-slate-500">
@@ -492,7 +498,7 @@ export default function HostDashboard({
 
       {/* Listings Tab */}
       {activeTab === 'listings' && (
-        <section className="space-y-4">
+        <section key="listings" className="t-reveal space-y-4">
           {chargers.length > 2 && (
             <div className="relative w-full sm:w-72">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />

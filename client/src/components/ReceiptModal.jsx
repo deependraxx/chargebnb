@@ -33,12 +33,12 @@ export default function ReceiptModal({ booking, onClose, onCopyPin }) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 backdrop-blur-xs"
+      className="t-backdrop fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 backdrop-blur-xs"
       onClick={onClose}
     >
       <div
         id="printable-receipt"
-        className="relative w-full max-w-lg max-h-[94vh] overflow-y-auto custom-scroll bg-white rounded-3xl shadow-2xl border border-slate-200"
+        className="t-modal relative w-full max-w-lg max-h-[94vh] overflow-y-auto custom-scroll bg-white rounded-3xl shadow-2xl border border-slate-200"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top bar */}

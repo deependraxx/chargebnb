@@ -4,13 +4,14 @@ import ChargerVisual from './ChargerVisual.jsx';
 import { formatINR, isScooterCharger } from '../utils/pricing.js';
 import { formatDistance } from '../utils/geo.js';
 
-export default function ChargerCard({ charger, isActive, onHover, onLeave, onSelect }) {
+export default function ChargerCard({ charger, index = 0, isActive, onHover, onLeave, onSelect }) {
   return (
     <article
+      style={{ '--i': Math.min(index, 8) }}
       onMouseEnter={() => onHover?.(charger.id)}
       onMouseLeave={() => onLeave?.()}
       onClick={() => onSelect(charger)}
-      className={`group rounded-2xl overflow-hidden bg-white border transition-all cursor-pointer ${
+      className={`t-stagger t-press group rounded-2xl overflow-hidden bg-white border cursor-pointer ${
         isActive
           ? 'border-slate-400 shadow-md -translate-y-0.5'
           : 'border-slate-200/80 hover:border-slate-300 hover:shadow-sm'

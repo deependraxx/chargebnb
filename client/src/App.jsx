@@ -544,10 +544,11 @@ export default function App() {
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    {chargers.map((charger) => (
+                    {chargers.map((charger, idx) => (
                       <ChargerCard
                         key={charger.id}
                         charger={charger}
+                        index={idx}
                         isActive={activeChargerId === charger.id}
                         onHover={(id) => setActiveChargerId(id)}
                         onLeave={() => setActiveChargerId(null)}
@@ -586,7 +587,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setViewMode((m) => (m === 'list' ? 'map' : 'list'))}
-              className="lg:hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-40 inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold shadow-xl border border-slate-700"
+              className="t-pill-up t-press lg:hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-40 inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold shadow-xl border border-slate-700"
             >
               {viewMode === 'list' ? (
                 <>
@@ -704,7 +705,10 @@ export default function App() {
 
       {/* Toast Notification */}
       {toast && (
-        <div className="no-print fixed bottom-5 right-5 z-[60] max-w-sm flex items-center gap-2.5 px-4 py-3 rounded-2xl bg-slate-900 text-white text-xs font-semibold shadow-2xl border border-slate-700">
+        <div
+          key={toast.message}
+          className="t-toast no-print fixed bottom-5 right-5 z-[60] max-w-sm flex items-center gap-2.5 px-4 py-3 rounded-2xl bg-slate-900 text-white text-xs font-semibold shadow-2xl border border-slate-700"
+        >
           {toast.type === 'error' ? (
             <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
           ) : (

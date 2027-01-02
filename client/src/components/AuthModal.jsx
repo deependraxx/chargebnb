@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { X, Zap, Eye, EyeOff, Loader2, ShieldCheck, Car, Home } from 'lucide-react';
 import { api } from '../api.js';
+import iconLight from '../assets/chargebnb-icon.png';
+import iconDark from '../assets/chargebnb-icon-dark.png';
 
 export default function AuthModal({ initialMode = 'login', reason = '', onClose, onSuccess }) {
   const [mode, setMode] = useState(initialMode);
@@ -52,9 +54,16 @@ export default function AuthModal({ initialMode = 'login', reason = '', onClose,
 
         {/* Header */}
         <div className="px-6 pt-7 pb-4 text-center">
-          <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center mx-auto shadow-md shadow-emerald-600/20 mb-3">
-            <Zap className="w-6 h-6 text-white fill-white" />
-          </div>
+          <img
+            src={iconLight}
+            alt="ChargeBnB"
+            className="w-12 h-12 object-contain mx-auto mb-3 block dark:hidden"
+          />
+          <img
+            src={iconDark}
+            alt="ChargeBnB"
+            className="w-12 h-12 object-contain mx-auto mb-3 hidden dark:block"
+          />
           <h2 className="text-xl font-extrabold text-slate-900 tracking-tight">
             {mode === 'login' ? 'Welcome back to ChargeBnB' : 'Create your ChargeBnB account'}
           </h2>

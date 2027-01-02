@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Zap,
   Compass,
   CalendarCheck,
   LayoutDashboard,
@@ -11,6 +10,8 @@ import {
   Sun,
   Moon,
 } from 'lucide-react';
+import logoLight from '../assets/chargebnb-logo-light.png';
+import logoDark from '../assets/chargebnb-logo-dark.png';
 
 export default function Navbar({
   activeTab,
@@ -56,17 +57,22 @@ export default function Navbar({
   return (
     <header className="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-slate-200/80 no-print">
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-15 flex items-center justify-between gap-4">
-        {/* Minimal Brand Mark */}
+        {/* Brand Logo */}
         <button
           onClick={() => onChangeTab('explore')}
-          className="flex items-center gap-2 shrink-0 group focus:outline-none"
+          className="t-press flex items-center shrink-0 focus:outline-none"
+          aria-label="ChargeBnB home"
         >
-          <div className="w-8 h-8 rounded-lg bg-slate-900 text-white flex items-center justify-center transition-transform group-hover:scale-105">
-            <Zap className="w-4 h-4 text-emerald-400 fill-emerald-400" />
-          </div>
-          <span className="text-[16px] font-bold tracking-tight text-slate-900">
-            Charge<span className="text-emerald-600">BnB</span>
-          </span>
+          <img
+            src={logoLight}
+            alt="ChargeBnB"
+            className="h-7 sm:h-8 w-auto object-contain block dark:hidden"
+          />
+          <img
+            src={logoDark}
+            alt="ChargeBnB"
+            className="h-7 sm:h-8 w-auto object-contain hidden dark:block"
+          />
         </button>
 
         {/* Quiet Center Navigation */}
